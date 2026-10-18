@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Custom hide scrollbar for horizontal categories on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Audio waveform animation */
+@keyframes waveBar {
+  0%, 100% { height: 6px; }
+  50% { height: 22px; }
+}
+
+.wave-bar-1 { animation: waveBar 1.2s ease-in-out infinite 0.1s; }
+.wave-bar-2 { animation: waveBar 0.9s ease-in-out infinite 0.3s; }
+.wave-bar-3 { animation: waveBar 1.4s ease-in-out infinite 0.2s; }
+.wave-bar-4 { animation: waveBar 1.0s ease-in-out infinite 0.4s; }
+.wave-bar-5 { animation: waveBar 1.3s ease-in-out infinite 0.15s; }

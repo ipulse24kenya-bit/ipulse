@@ -1,0 +1,176 @@
+import React, { useState } from 'react';
+import { Header } from './components/Header';
+import { HeroEditorialGrid } from './components/HeroEditorialGrid';
+import { MultimediaHub } from './components/MultimediaHub';
+import { LocalVsGlobalSection } from './components/LocalVsGlobalSection';
+import { BottomAudioPlayer } from './components/BottomAudioPlayer';
+import { ArticleReaderModal } from './components/ArticleReaderModal';
+import { AdPartnerModal } from './components/AdPartnerModal';
+import { SearchModal } from './components/SearchModal';
+import { SignInModal } from './components/SignInModal';
+import { AdSlot } from './components/AdSlot';
+import { Footer } from './components/Footer';
+
+import { Edition, Category, Article, AudioItem } from './types';
+import { 
+  HERO_ARTICLES, 
+  KENYA_LOCAL_STORIES, 
+  INTERNATIONAL_STORIES, 
+  AUDIO_TRACKS, 
+  SAMPLE_ADS 
+} from './data/newsData';
+
+export function App() {
+  // Navigation & Edition state
+  const [currentEdition, setCurrentEdition] = useState<Edition>('kenya');
+  const [selectedCategory, setSelectedCategory] = useState<Category>('Kenya');
+
+  // Monetization Presentation Mode
+  const [isMonetizationMode, setIsMonetizationMode] = useState<boolean>(false);
+
+  // Multimedia state
+  const [activeAudioTrack, setActiveAudioTrack] = useState<AudioItem>(AUDIO_TRACKS[0]);
+  const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
+  const [showAudioPlayer, setShowAudioPlayer] = useState<boolean>(false);
+
+  // Modals
+  const [activeArticle, setActiveArticle] = useState<Article | null>(null);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [signInOpen, setSignInOpen] = useState<boolean>(false);
+  const [advertiseModalOpen, setAdvertiseModalOpen] = useState<boolean>(false);
+
+  // Handlers
+  const handleArticleClick = (article: Article) => {
+    setActiveArticle(article);
+  };
+
+  const handleHeadlineSearch = (headline: string) => {
+    const all = [...HERO_ARTICLES, ...KENYA_LOCAL_STORIES, ...INTERNATIONAL_STORIES];
+    const found = all.find(a => a.title.toLowerCase().includes(headline.toLowerCase().slice(0, 15)));
+    if (found) {
+      setActiveArticle(found);
+    } else {
+      setSearchOpen(true);
+    }
+  };
+
+  const handlePlayAudioTrack = (track: AudioItem) => {
+    setActiveAudioTrack(track);
+    setIsAudioPlaying(true);
+    setShowAudioPlayer(true);
+  };
+
+  const handleToggleNavbarListen = () => {
+    setShowAudioPlayer(true);
+    setIsAudioPlaying(!isAudioPlaying);
+  };
+
+  const handleScrollToWatch = () => {
+    const el = document.getElementById('watch-listen-hub');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-gray-900 font-sans pb-16 selection:bg-red-500 selection:text-white">
+      
+      {/* 1. STICKY TOP NAV & TICKER */}
+      <Header
+        currentEdition={currentEdition}
+        onSelectEdition={setCurrentEdition}
+        selectedCategory={selectedCategory}
+        onSelectCategory={setSelectedCategory}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenSignIn={() => setSignInOpen(true)}
+        onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+        onToggleWatch={handleScrollToWatch}
+        onToggleListen={handleToggleNavbarListen}
+        isMonetizationMode={isMonetizationMode}
+        onToggleMonetizationMode={() => setIsMonetizationMode(!isMonetizationMode)}
+        onArticleClick={handleHeadlineSearch}
+      />
+
+      {/* 2. TOP LEADERBOARD AD SLOT (Desktop 728x90, Mobile slim 320x50 capped) */}
+      <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 pb-1 w-full">
+        <AdSlot
+          ad={SAMPLE_ADS.topLeaderboard}
+          isMonetizationMode={isMonetizationMode}
+          onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+        />
+      </div>
+
+      {/* 3. EDITORIAL HERO GRID (Exact 12-Column Layout from Reference Image) */}
+      <main className="flex-1">
+        <HeroEditorialGrid
+          currentEdition={currentEdition}
+          onArticleClick={handleArticleClick}
+          isMonetizationMode={isMonetizationMode}
+          onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+        />
+
+        {/* 4. DEDICATED WATCH & LISTEN MULTIMEDIA HUB (Dark Slate Theater) */}
+        <MultimediaHub
+          onPlayAudioTrack={handlePlayAudioTrack}
+          currentAudioId={showAudioPlayer ? activeAudioTrack.id : undefined}
+          isAudioPlaying={isAudioPlaying}
+        />
+
+        {/* 5. LOCAL VS INTERNATIONAL DUAL-TRACK SECTION */}
+        <LocalVsGlobalSection
+          onArticleClick={handleArticleClick}
+          isMonetizationMode={isMonetizationMode}
+          onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+        />
+      </main>
+
+      {/* 6. PERSISTENT BOTTOM AUDIO PLAYER (When launched via "🎧 Listen" or podcast cards) */}
+      {showAudioPlayer && (
+        <BottomAudioPlayer
+          track={activeAudioTrack}
+          isPlaying={isAudioPlaying}
+          onTogglePlay={() => setIsAudioPlaying(!isAudioPlaying)}
+          onClose={() => {
+            setIsAudioPlaying(false);
+            setShowAudioPlayer(false);
+          }}
+        />
+      )}
+
+      {/* 7. ARTICLE READER DRAWER / MODAL */}
+      <ArticleReaderModal
+        article={activeArticle}
+        onClose={() => setActiveArticle(null)}
+        onSelectRelated={(art) => setActiveArticle(art)}
+      />
+
+      {/* 8. AD PARTNER / MEDIA KIT MODAL */}
+      <AdPartnerModal
+        isOpen={advertiseModalOpen}
+        onClose={() => setAdvertiseModalOpen(false)}
+      />
+
+      {/* 9. INSTANT SEARCH MODAL */}
+      <SearchModal
+        isOpen={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelectArticle={handleArticleClick}
+      />
+
+      {/* 10. SIGN IN MODAL */}
+      <SignInModal
+        isOpen={signInOpen}
+        onClose={() => setSignInOpen(false)}
+      />
+
+      {/* 11. FOOTER */}
+      <Footer
+        onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+        onSelectCategory={(cat) => setSelectedCategory(cat)}
+      />
+
+    </div>
+  );
+}
+
+export default App;
