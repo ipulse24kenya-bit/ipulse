@@ -13,9 +13,10 @@ import {
   Share2
 } from 'lucide-react';
 import { Edition, Category } from '../types';
-import { TICKER_HEADLINES } from '../data/newsData';
 
 interface HeaderProps {
+  /** Live trending headlines for the ticker (empty → ticker line stays blank). */
+  tickerHeadlines: string[];
   currentEdition: Edition;
   onSelectEdition: (edition: Edition) => void;
   selectedCategory: Category;
@@ -44,6 +45,7 @@ const CATEGORIES: Category[] = [
 ];
 
 export const Header: React.FC<HeaderProps> = ({
+  tickerHeadlines: TICKER_HEADLINES,
   currentEdition,
   onSelectEdition,
   selectedCategory,

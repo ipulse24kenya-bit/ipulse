@@ -1,101 +1,64 @@
-import React, { useState, useRef } from 'react';
-import { 
-  Play, 
-  Pause, 
-  Volume2, 
-  VolumeX, 
-  Maximize, 
-  Radio, 
-  Headphones, 
-  Film, 
-  Sparkles, 
-  Clock, 
-  Flame, 
-  PictureInPicture,
-  TrendingUp,
+import React, { useState } from 'react';
+import {
+  Play,
+  Headphones,
+  Clock,
   Share2
 } from 'lucide-react';
-import { VideoItem, AudioItem } from '../types';
-import { VIDEO_ITEMS, AUDIO_TRACKS } from '../data/newsData';
+import { VideoItem, AudioItem, AdUnit, AdSlotState } from '../types';
+import { AdSlot } from './AdSlot';
+import { hasLiveCreative } from '../lib/adsense';
 
 interface MultimediaHubProps {
+  /** Published videos (featured/live first). landscape_16_9 → main player list, short_9_16 → Shorts tab. */
+  videos: VideoItem[];
+  /** Published briefings & podcasts, newest first. */
+  briefings: AudioItem[];
+  isLoading?: boolean;
   onPlayAudioTrack: (track: AudioItem) => void;
   currentAudioId?: string;
   isAudioPlaying?: boolean;
+  /** Optional Watch & Listen banner: only rendered once it has a live creative (no placeholder here). */
+  watchListenAd?: AdUnit;
+  watchListenAdSlot?: AdSlotState;
+  isMonetizationMode?: boolean;
+  onOpenAdvertiseModal?: () => void;
 }
 
+const youtubeEmbedUrl = (youtubeId: string) =>
+  `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeId)}?autoplay=1&rel=0`;
+
 export const MultimediaHub: React.FC<MultimediaHubProps> = ({
+  videos,
+  briefings,
+  isLoading = false,
   onPlayAudioTrack,
   currentAudioId,
-  isAudioPlaying
+  isAudioPlaying,
+  watchListenAd,
+  watchListenAdSlot,
+  isMonetizationMode = false,
+  onOpenAdvertiseModal = () => {}
 }) => {
-  const [activeVideo, setActiveVideo] = useState<VideoItem>(VIDEO_ITEMS[0]);
+  const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [progress, setProgress] = useState<number>(0);
-  const [currentTime, setCurrentTime] = useState<string>('0:00');
   const [activeTab, setActiveTab] = useState<'all' | 'shows' | 'shorts'>('all');
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const togglePlay = () => {
-    if (!videoRef.current) return;
-    if (isPlaying) {
-      videoRef.current.pause();
-      setIsPlaying(false);
-    } else {
-      videoRef.current.play().catch(() => {});
-      setIsPlaying(true);
-    }
-  };
+  // Default to the featured/newest landscape video; fall back to any video (e.g. only Shorts exist).
+  const activeVideo: VideoItem | undefined =
+    videos.find((v) => v.id === activeVideoId) ??
+    videos.find((v) => !v.isReel) ??
+    videos[0];
 
-  const toggleMute = () => {
-    if (!videoRef.current) return;
-    videoRef.current.muted = !isMuted;
-    setIsMuted(!isMuted);
-  };
-
-  const handleTimeUpdate = () => {
-    if (!videoRef.current) return;
-    const curr = videoRef.current.currentTime;
-    const dur = videoRef.current.duration || 1;
-    setProgress((curr / dur) * 100);
-
-    const mins = Math.floor(curr / 60);
-    const secs = Math.floor(curr % 60);
-    setCurrentTime(`${mins}:${secs < 10 ? '0' : ''}${secs}`);
-  };
-
-  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!videoRef.current) return;
-    const seekTo = (parseFloat(e.target.value) / 100) * videoRef.current.duration;
-    videoRef.current.currentTime = seekTo;
-    setProgress(parseFloat(e.target.value));
-  };
-
-  const togglePiP = async () => {
-    try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-      } else if (videoRef.current) {
-        await videoRef.current.requestPictureInPicture();
-      }
-    } catch (err) {
-      console.log('PiP not supported or user gesture required', err);
-    }
-  };
+  // Click-to-play: only the thumbnail loads until the reader taps play (fast on mobile).
+  const togglePlay = () => setIsPlaying(true);
 
   const selectVideo = (video: VideoItem) => {
-    setActiveVideo(video);
+    setActiveVideoId(video.id);
     setIsPlaying(true);
-    setProgress(0);
-    setTimeout(() => {
-      if (videoRef.current) {
-        videoRef.current.play().catch(() => {});
-      }
-    }, 150);
   };
 
-  const filteredVideos = VIDEO_ITEMS.filter((v) => {
+  const filteredVideos = videos.filter((v) => {
     if (activeTab === 'shorts') return v.isReel;
     if (activeTab === 'shows') return !v.isReel;
     return true;
@@ -161,18 +124,44 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
           {/* Main Embedded Player (8 Cols on desktop) */}
           <div className="lg:col-span-8 bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 group relative">
             <div className="relative aspect-video w-full bg-black flex items-center justify-center">
-              <video
-                ref={videoRef}
-                src={activeVideo.videoUrl}
-                poster={activeVideo.thumbnailUrl}
-                onTimeUpdate={handleTimeUpdate}
-                onEnded={() => setIsPlaying(false)}
-                playsInline
-                className="w-full h-full object-contain"
-              />
+              {!activeVideo ? (
+                <p className="text-xs text-gray-500">
+                  {isLoading ? '' : 'No videos published yet.'}
+                </p>
+              ) : isPlaying ? (
+                activeVideo.youtubeId ? (
+                  <iframe
+                    key={activeVideo.id}
+                    src={youtubeEmbedUrl(activeVideo.youtubeId)}
+                    title={activeVideo.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allowFullScreen
+                    className="absolute inset-0 w-full h-full border-0"
+                  />
+                ) : (
+                  /* Offline mock fallback only (no YouTube id) */
+                  <video
+                    key={activeVideo.id}
+                    src={activeVideo.videoUrl}
+                    poster={activeVideo.thumbnailUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                )
+              ) : (
+                <img
+                  src={activeVideo.thumbnailUrl}
+                  alt={activeVideo.title}
+                  className="w-full h-full object-contain"
+                  loading="lazy"
+                />
+              )}
 
               {/* Central Play button when paused */}
-              {!isPlaying && (
+              {activeVideo && !isPlaying && (
                 <button
                   onClick={togglePlay}
                   className="absolute z-10 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-red-600/90 text-white flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-xl backdrop-blur-xs group"
@@ -182,7 +171,8 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
                 </button>
               )}
 
-              {/* Video Overlay Top Badge */}
+              {/* Video Overlay Top Badge (hidden once the YouTube player takes over) */}
+              {activeVideo && !isPlaying && (
               <div className="absolute top-3 left-3 flex items-center gap-2 z-10 pointer-events-none">
                 {activeVideo.isLive && (
                   <span className="bg-red-600 text-white text-[11px] font-black uppercase px-2 py-0.5 rounded flex items-center gap-1 shadow-md animate-pulse">
@@ -197,54 +187,36 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
                   1080p HD
                 </span>
               </div>
+              )}
 
-              {/* Bottom Custom Video Controls */}
+              {/* Bottom info bar (pre-play). Seek / mute / PiP are handled by YouTube's own controls once playing. */}
+              {activeVideo && !isPlaying && (
               <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black via-black/80 to-transparent p-3 pt-6 z-10 opacity-95 group-hover:opacity-100 transition-opacity">
-                {/* Progress bar */}
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={progress}
-                  onChange={handleSeek}
-                  className="w-full h-1.5 bg-gray-700 accent-red-600 rounded-lg cursor-pointer mb-2"
-                />
-
                 <div className="flex items-center justify-between text-xs text-gray-300">
                   <div className="flex items-center gap-3">
-                    <button onClick={togglePlay} className="hover:text-white transition-colors">
-                      {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
-                    </button>
-                    <button onClick={toggleMute} className="hover:text-white transition-colors">
-                      {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                    <button onClick={togglePlay} className="hover:text-white transition-colors" aria-label="Play Video">
+                      <Play className="w-4 h-4 fill-current" />
                     </button>
                     <span className="text-[11px] font-mono">
-                      {currentTime} / {activeVideo.duration}
+                      {activeVideo.duration}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <button 
-                      onClick={togglePiP} 
-                      className="hover:text-white transition-colors flex items-center gap-1 text-[11px]"
-                      title="Picture in Picture Mode"
-                    >
-                      <PictureInPicture className="w-4 h-4" />
-                      <span className="hidden sm:inline">PiP</span>
-                    </button>
                     <span className="text-gray-400 text-[11px]">{activeVideo.views}</span>
                   </div>
                 </div>
               </div>
+              )}
             </div>
 
             {/* Video metadata under player */}
             <div className="p-4 bg-gray-900/90 border-t border-gray-800">
               <h3 className="font-serif font-bold text-base sm:text-lg text-white leading-snug">
-                {activeVideo.title}
+                {activeVideo?.title}
               </h3>
               <div className="flex items-center justify-between mt-2 text-xs text-gray-400">
-                <span>By {activeVideo.author}</span>
+                <span>{activeVideo ? `By ${activeVideo.author}` : ''}</span>
                 <span className="text-red-400 font-semibold cursor-pointer hover:underline flex items-center gap-1">
                   <Share2 className="w-3.5 h-3.5" /> Share Broadcast
                 </span>
@@ -260,8 +232,13 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
             </div>
 
             <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1 no-scrollbar">
+              {!isLoading && filteredVideos.length === 0 && (
+                <p className="py-6 text-center text-xs text-gray-500">
+                  {activeTab === 'shorts' ? 'No shorts published yet.' : 'No videos published yet.'}
+                </p>
+              )}
               {filteredVideos.map((video) => {
-                const isSelected = activeVideo.id === video.id;
+                const isSelected = activeVideo?.id === video.id;
                 return (
                   <div
                     key={video.id}
@@ -311,6 +288,18 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
 
         </div>
 
+        {/* WATCH & LISTEN BANNER: only shown once a direct creative or a configured AdSense unit exists */}
+        {watchListenAd && hasLiveCreative(watchListenAdSlot) && (
+          <div className="mt-8">
+            <AdSlot
+              ad={watchListenAd}
+              slot={watchListenAdSlot}
+              isMonetizationMode={isMonetizationMode}
+              onOpenAdvertiseModal={onOpenAdvertiseModal}
+            />
+          </div>
+        )}
+
         {/* 2. AUDIO & PODCAST SECTION ("iPulse24 Listen") */}
         <div className="mt-10 pt-8 border-t border-gray-800">
           <div className="flex items-center justify-between mb-4">
@@ -323,8 +312,12 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
             <span className="text-xs text-gray-400">Tap any clip to launch bottom audio bar</span>
           </div>
 
+          {!isLoading && briefings.length === 0 && (
+            <p className="py-6 text-center text-xs text-gray-500">No briefings or podcasts published yet.</p>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {AUDIO_TRACKS.map((track) => {
+            {briefings.map((track) => {
               const isCurrent = currentAudioId === track.id;
               const isCurrentlyPlaying = isCurrent && isAudioPlaying;
 

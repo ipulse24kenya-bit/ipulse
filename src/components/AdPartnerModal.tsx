@@ -9,19 +9,104 @@ import {
   CheckCircle2, 
   Download, 
   MessageSquare,
-  Sparkles
+  Sparkles,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
+import { AdSlotKey } from '../types';
+import { insertAdBooking } from '../lib/supabase/queries';
 
 interface AdPartnerModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const SLOT_BY_PACKAGE: Record<string, AdSlotKey> = {
+  leaderboard: 'top_banner',
+  native: 'in_feed_1',
+  multimedia: 'watch_listen_banner',
+};
+
+const EMPTY_FORM = {
+  businessName: '',
+  contactName: '',
+  contactEmail: '',
+  phone: '',
+  durationDays: '14',
+  notes: '',
+};
+
+type FormState = typeof EMPTY_FORM;
+type FormErrors = Partial<Record<keyof FormState, string>>;
+
+function validate(form: FormState): FormErrors {
+  const errors: FormErrors = {};
+  if (form.businessName.trim().length < 2) errors.businessName = 'Enter your business name.';
+  if (form.contactName.trim().length < 2) errors.contactName = 'Enter a contact name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.contactEmail.trim())) errors.contactEmail = 'Enter a valid email address.';
+  if (form.phone.trim() && !/^\+?[\d\s-]{7,20}$/.test(form.phone.trim())) errors.phone = 'Enter a valid phone number (e.g. +254 712 345 678).';
+  const days = Number(form.durationDays);
+  if (!Number.isInteger(days) || days < 1 || days > 365) errors.durationDays = 'Choose 1–365 days.';
+  if (form.notes.length > 1000) errors.notes = 'Keep notes under 1,000 characters.';
+  return errors;
+}
+
+const inputClass = (hasError: boolean) =>
+  `w-full px-3 py-2 rounded-lg border text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 transition-colors ${
+    hasError ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:border-red-500 focus:ring-red-500'
+  }`;
+
 export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose }) => {
   const [budget, setBudget] = useState<number>(350);
   const [selectedPackage, setSelectedPackage] = useState<string>('native');
 
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [submitState, setSubmitState] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState<string>('');
+
   if (!isOpen) return null;
+
+  const updateField = (field: keyof FormState) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setForm((prev) => ({ ...prev, [field]: e.target.value }));
+      if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    };
+
+  const handleClose = () => {
+    if (submitState === 'success') {
+      setForm(EMPTY_FORM);
+      setSubmitState('idle');
+    }
+    onClose();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitState === 'submitting') return;
+    const nextErrors = validate(form);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setSubmitState('submitting');
+    setSubmitError('');
+    try {
+      await insertAdBooking({
+        businessName: form.businessName,
+        contactName: form.contactName,
+        contactEmail: form.contactEmail,
+        phone: form.phone,
+        requestedSlotKey: SLOT_BY_PACKAGE[selectedPackage] ?? 'in_feed_1',
+        durationDays: Number(form.durationDays),
+        notes: [form.notes.trim(), `Estimator budget: $${budget} USD`].filter(Boolean).join('\n\n'),
+      });
+      setSubmitState('success');
+    } catch (err) {
+      console.error('[iPulse24] Ad booking failed', err);
+      setSubmitError('We couldn’t send your request. Check your connection and try again, or book via WhatsApp below.');
+      setSubmitState('error');
+    }
+  };
 
   // Revenue estimation
   const impressions = Math.round((budget / 6.5) * 1000);
@@ -32,7 +117,7 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
       <div className="relative bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-8 border border-gray-100">
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute top-4 right-4 p-1.5 rounded-full text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors"
         >
           <X className="w-5 h-5" />
@@ -141,6 +226,74 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
             <span>Projected Clicks: <strong className="text-white">{estimatedClicks.toLocaleString()} (2.4% CTR)</strong></span>
           </div>
         </div>
+
+        {/* Booking Request Form → ad_bookings (status: pending) */}
+        {submitState === 'success' ? (
+          <div className="mb-5 p-4 rounded-xl border border-emerald-200 bg-emerald-50 flex items-start gap-3" role="status">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-emerald-800">Booking request received</p>
+              <p className="text-xs text-emerald-700 mt-0.5">
+                Thanks, {form.contactName.trim().split(' ')[0]}! Our ad team will review your request and get back to you at {form.contactEmail.trim()}.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate className="mb-5 space-y-2.5">
+            <p className="text-xs font-bold text-gray-700 uppercase tracking-wider">Request a Booking</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <input type="text" value={form.businessName} onChange={updateField('businessName')} placeholder="Business name *" aria-label="Business name" aria-invalid={!!errors.businessName} className={inputClass(!!errors.businessName)} />
+                {errors.businessName && <p className="text-[11px] text-red-600 mt-1">{errors.businessName}</p>}
+              </div>
+              <div>
+                <input type="text" value={form.contactName} onChange={updateField('contactName')} placeholder="Contact name *" aria-label="Contact name" aria-invalid={!!errors.contactName} className={inputClass(!!errors.contactName)} />
+                {errors.contactName && <p className="text-[11px] text-red-600 mt-1">{errors.contactName}</p>}
+              </div>
+              <div>
+                <input type="email" value={form.contactEmail} onChange={updateField('contactEmail')} placeholder="Email *" aria-label="Email" aria-invalid={!!errors.contactEmail} className={inputClass(!!errors.contactEmail)} />
+                {errors.contactEmail && <p className="text-[11px] text-red-600 mt-1">{errors.contactEmail}</p>}
+              </div>
+              <div>
+                <input type="tel" value={form.phone} onChange={updateField('phone')} placeholder="Phone / WhatsApp" aria-label="Phone" aria-invalid={!!errors.phone} className={inputClass(!!errors.phone)} />
+                {errors.phone && <p className="text-[11px] text-red-600 mt-1">{errors.phone}</p>}
+              </div>
+              <div>
+                <input type="number" min={1} max={365} value={form.durationDays} onChange={updateField('durationDays')} placeholder="Campaign length (days)" aria-label="Campaign length in days" aria-invalid={!!errors.durationDays} className={inputClass(!!errors.durationDays)} />
+                {errors.durationDays && <p className="text-[11px] text-red-600 mt-1">{errors.durationDays}</p>}
+              </div>
+              <div className="text-[11px] text-gray-500 flex items-center">
+                Format: <strong className="ml-1 text-gray-800">{selectedPackage === 'leaderboard' ? 'Top Leaderboard' : selectedPackage === 'multimedia' ? 'Watch & Listen Hub' : 'In-Feed Native'}</strong>
+              </div>
+            </div>
+            <div>
+              <textarea value={form.notes} onChange={updateField('notes')} rows={2} placeholder="Campaign notes (dates, audience, creative)" aria-label="Campaign notes" aria-invalid={!!errors.notes} className={inputClass(!!errors.notes)} />
+              {errors.notes && <p className="text-[11px] text-red-600 mt-1">{errors.notes}</p>}
+            </div>
+
+            {submitState === 'error' && (
+              <div className="flex items-start gap-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-[11px] text-red-700" role="alert">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitState === 'submitting'}
+              className="w-full py-3 bg-[#D90429] hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-95"
+            >
+              {submitState === 'submitting' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sending request…</span>
+                </>
+              ) : (
+                <span>Submit Booking Request</span>
+              )}
+            </button>
+          </form>
+        )}
 
         {/* Action CTAs */}
         <div className="flex flex-col sm:flex-row gap-2.5">

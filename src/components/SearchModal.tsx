@@ -1,32 +1,65 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Search, X, Clock, ArrowRight, Tag } from 'lucide-react';
 import { Article } from '../types';
-import { HERO_ARTICLES, KENYA_LOCAL_STORIES, INTERNATIONAL_STORIES } from '../data/newsData';
+import { searchArticles } from '../lib/supabase/queries';
 
 interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectArticle: (article: Article) => void;
+  /** Already-loaded articles, searched locally only if the live search request fails. */
+  fallbackArticles: Article[];
 }
+
+const localSearch = (articles: Article[], q: string) => {
+  const needle = q.toLowerCase();
+  return articles.filter(a =>
+    a.title.toLowerCase().includes(needle) ||
+    a.category.toLowerCase().includes(needle) ||
+    a.excerpt.toLowerCase().includes(needle)
+  );
+};
 
 export const SearchModal: React.FC<SearchModalProps> = ({
   isOpen,
   onClose,
-  onSelectArticle
+  onSelectArticle,
+  fallbackArticles
 }) => {
   const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Article[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+
+  // Debounced live search against Supabase (ilike on title / excerpt / category).
+  useEffect(() => {
+    const q = query.trim();
+    if (!isOpen || q === '') {
+      setResults([]);
+      setIsSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearching(true);
+    const timer = window.setTimeout(() => {
+      searchArticles(q)
+        .then((rows) => {
+          if (!cancelled) setResults(rows);
+        })
+        .catch((err) => {
+          console.error('[iPulse24] Live search failed; searching loaded stories instead.', err);
+          if (!cancelled) setResults(localSearch(fallbackArticles, q));
+        })
+        .finally(() => {
+          if (!cancelled) setIsSearching(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, isOpen, fallbackArticles]);
 
   if (!isOpen) return null;
-
-  const allArticles = [...HERO_ARTICLES, ...KENYA_LOCAL_STORIES, ...INTERNATIONAL_STORIES];
-
-  const results = query.trim() === ''
-    ? []
-    : allArticles.filter(a => 
-        a.title.toLowerCase().includes(query.toLowerCase()) ||
-        a.category.toLowerCase().includes(query.toLowerCase()) ||
-        a.excerpt.toLowerCase().includes(query.toLowerCase())
-      );
 
   const quickTags = ['Kenya', 'Infrastructure', 'Harambee Stars', 'Technology', 'Floods', 'Business'];
 
@@ -79,7 +112,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
         {/* Search Results List */}
         <div className="p-4 max-h-[380px] overflow-y-auto divide-y divide-gray-100">
-          {query.trim() !== '' && results.length === 0 && (
+          {query.trim() !== '' && !isSearching && results.length === 0 && (
             <div className="py-8 text-center text-sm text-gray-500">
               No stories found for "<strong className="text-gray-800">{query}</strong>". Try searching for "Kenya", "Business" or "Tech".
             </div>

@@ -1,38 +1,72 @@
 import React from 'react';
 import { Clock, Share2, Bookmark, Flame, ArrowUpRight } from 'lucide-react';
-import { Article, Edition, AdUnit } from '../types';
-import { HERO_ARTICLES, SAMPLE_ADS } from '../data/newsData';
+import { Article, Edition, AdUnit, AdSlotState, ArticlePlacement } from '../types';
 import { AdSlot } from './AdSlot';
 
 interface HeroEditorialGridProps {
   currentEdition: Edition;
+  /** Edition-filtered published articles (any placement), newest first. */
+  articles: Article[];
+  isLoading?: boolean;
+  /** Placeholder copy + live slot state for the mobile banner under the hero. */
+  mobileAd: AdUnit;
+  mobileAdSlot?: AdSlotState;
   onArticleClick: (article: Article) => void;
   isMonetizationMode: boolean;
   onOpenAdvertiseModal: () => void;
 }
 
+/** Neutral loading block with the same footprint as the card it stands in for (no layout shift). */
+const CardSkeleton: React.FC<{ variant: 'hero' | 'card' | 'compact' }> = ({ variant }) => {
+  if (variant === 'hero') {
+    return <div className="aspect-[16/10] w-full rounded-xl bg-gray-200 animate-pulse" />;
+  }
+  if (variant === 'compact') {
+    return (
+      <div className="flex gap-3 items-center animate-pulse">
+        <div className="w-24 h-20 flex-shrink-0 rounded-lg bg-gray-200" />
+        <div className="flex-1 space-y-2">
+          <div className="h-3 bg-gray-200 rounded w-full" />
+          <div className="h-3 bg-gray-200 rounded w-2/3" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 animate-pulse">
+      <div className="aspect-[16/10] w-full rounded-lg bg-gray-200" />
+      <div className="h-3 bg-gray-200 rounded w-full" />
+      <div className="h-3 bg-gray-200 rounded w-2/3" />
+    </div>
+  );
+};
+
 export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
   currentEdition,
+  articles,
+  isLoading = false,
+  mobileAd,
+  mobileAdSlot,
   onArticleClick,
   isMonetizationMode,
   onOpenAdvertiseModal,
 }) => {
-  // Center Hero Story
-  const heroStory = HERO_ARTICLES.find(a => a.id === 'hero-1') || HERO_ARTICLES[0];
+  const showSkeleton = isLoading && articles.length === 0;
+  const byPlacement = (placement: ArticlePlacement) => articles.filter(a => a.placement === placement);
+
+  // Center Hero Story: newest hero_main; if an edition has none, promote its newest story
+  // so the bento grid never renders a hole where the lead image belongs.
+  const heroStory: Article | undefined = byPlacement('hero_main')[0] ?? articles[0];
+  const notHero = (a: Article) => a.id !== heroStory?.id;
 
   // Left Column Stories
-  const leftStory1 = HERO_ARTICLES.find(a => a.id === 'left-1') || HERO_ARTICLES[1];
-  const leftStory2 = HERO_ARTICLES.find(a => a.id === 'left-2') || HERO_ARTICLES[2];
+  const [leftStory1, leftStory2] = byPlacement('hero_left').filter(notHero).slice(0, 2);
 
   // Center Sub-Features (3 Cards)
-  const subStory1 = HERO_ARTICLES.find(a => a.id === 'sub-1') || HERO_ARTICLES[3];
-  const subStory2 = HERO_ARTICLES.find(a => a.id === 'sub-2') || HERO_ARTICLES[4];
-  const subStory3 = HERO_ARTICLES.find(a => a.id === 'sub-3') || HERO_ARTICLES[5];
+  const subStories = byPlacement('hero_sub').filter(notHero).slice(0, 3);
 
   // Right Column Stories
-  const rightStory1 = HERO_ARTICLES.find(a => a.id === 'right-1') || HERO_ARTICLES[6];
-  const rightStory2 = HERO_ARTICLES.find(a => a.id === 'right-2') || HERO_ARTICLES[7];
-  const rightStory3 = HERO_ARTICLES.find(a => a.id === 'right-3') || HERO_ARTICLES[8];
+  const [rightStory1, rightStory2, rightStory3] = byPlacement('hero_right').filter(notHero).slice(0, 3);
 
   const isHighlighted = (edition: string) => {
     if (currentEdition === 'all') return true;
@@ -50,7 +84,9 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
         <div className="lg:col-span-6 order-1 lg:order-2 space-y-4">
           
           {/* MAIN HERO CARD */}
-          <article 
+          {showSkeleton && <CardSkeleton variant="hero" />}
+          {heroStory && (
+          <article
             onClick={() => onArticleClick(heroStory)}
             className={`group cursor-pointer relative overflow-hidden rounded-xl bg-gray-900 shadow-md transition-all duration-300 hover:shadow-xl ${
               !isHighlighted(heroStory.edition) ? 'opacity-90' : ''
@@ -96,22 +132,27 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
               </div>
             </div>
           </article>
+          )}
 
           {/* MOBILE COMPACT NATIVE AD (Zero disruption, renders only on mobile below hero) */}
+          {mobileAdSlot !== null && (
           <div className="block lg:hidden">
-            <AdSlot 
-              ad={SAMPLE_ADS.mobileSlimBanner} 
-              isMonetizationMode={isMonetizationMode} 
+            <AdSlot
+              ad={mobileAd}
+              slot={mobileAdSlot}
+              isMonetizationMode={isMonetizationMode}
               onOpenAdvertiseModal={onOpenAdvertiseModal} 
             />
           </div>
+          )}
 
           {/* 3-CARD SUB-GRID BELOW HERO
               Mobile Behavior: sleek horizontal compact cards (w-24 h-20 thumbnail left, text right)
               Desktop Behavior: 3 vertical cards side-by-side
           */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 divide-y divide-gray-100 sm:divide-y-0">
-            {[subStory1, subStory2, subStory3].map((story) => (
+            {showSkeleton && [0, 1, 2].map((i) => <CardSkeleton key={i} variant="card" />)}
+            {subStories.map((story) => (
               <article
                 key={story.id}
                 onClick={() => onArticleClick(story)}
@@ -155,7 +196,10 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
             <span className="text-[11px] font-semibold text-gray-500">Local Wire</span>
           </div>
 
-          {/* Left Story 1: Nairobi Skyline / Infrastructure Plan */}
+          {showSkeleton && [0, 1].map((i) => <CardSkeleton key={i} variant="card" />)}
+
+          {/* Left Story 1 */}
+          {leftStory1 && (
           <article
             onClick={() => onArticleClick(leftStory1)}
             className="group cursor-pointer space-y-2 bg-white rounded-lg p-2.5 sm:p-0 hover:bg-gray-50/70 sm:hover:bg-transparent transition-colors"
@@ -182,8 +226,10 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
               </div>
             </div>
           </article>
+          )}
 
-          {/* Left Story 2: Nairobi Flash Floods */}
+          {/* Left Story 2 */}
+          {leftStory2 && (
           <article
             onClick={() => onArticleClick(leftStory2)}
             className="group cursor-pointer space-y-2 pt-3 border-t border-gray-100 bg-white rounded-lg p-2.5 sm:p-0 hover:bg-gray-50/70 sm:hover:bg-transparent transition-colors"
@@ -210,6 +256,7 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
               </div>
             </div>
           </article>
+          )}
         </div>
 
         {/* ========================================================
@@ -223,7 +270,16 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
             <span className="text-[11px] font-semibold text-gray-500">World Beat</span>
           </div>
 
-          {/* Right Story 1: Trump Tariffs */}
+          {showSkeleton && (
+            <>
+              <CardSkeleton variant="card" />
+              <CardSkeleton variant="card" />
+              <CardSkeleton variant="compact" />
+            </>
+          )}
+
+          {/* Right Story 1 */}
+          {rightStory1 && (
           <article
             onClick={() => onArticleClick(rightStory1)}
             className="group cursor-pointer space-y-2 bg-white rounded-lg p-2.5 sm:p-0 hover:bg-gray-50/70 sm:hover:bg-transparent transition-colors"
@@ -250,8 +306,10 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
               </div>
             </div>
           </article>
+          )}
 
-          {/* Right Story 2: Harambee Stars */}
+          {/* Right Story 2 */}
+          {rightStory2 && (
           <article
             onClick={() => onArticleClick(rightStory2)}
             className="group cursor-pointer space-y-2 pt-3 border-t border-gray-100 bg-white rounded-lg p-2.5 sm:p-0 hover:bg-gray-50/70 sm:hover:bg-transparent transition-colors"
@@ -278,8 +336,10 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
               </div>
             </div>
           </article>
+          )}
 
           {/* Right Story 3: Horizontal Compact Media Card */}
+          {rightStory3 && (
           <article
             onClick={() => onArticleClick(rightStory3)}
             className="group cursor-pointer pt-3 border-t border-gray-100 flex gap-3 items-center bg-white rounded-lg p-2.5 sm:p-0 hover:bg-gray-50/70 sm:hover:bg-transparent transition-colors"
@@ -303,6 +363,7 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
               </div>
             </div>
           </article>
+          )}
 
         </div>
 

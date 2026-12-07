@@ -9,17 +9,29 @@ import {
   Sparkles,
   Share2
 } from 'lucide-react';
-import { Article, AdUnit } from '../types';
-import { KENYA_LOCAL_STORIES, INTERNATIONAL_STORIES, SAMPLE_ADS } from '../data/newsData';
+import { Article, AdUnit, AdSlotState } from '../types';
 import { AdSlot } from './AdSlot';
 
 interface LocalVsGlobalSectionProps {
+  /** Published feed stories for the Kenya track, newest first. */
+  kenyaStories: Article[];
+  /** Published feed stories for the International track, newest first. */
+  globalStories: Article[];
+  isLoading?: boolean;
+  /** Placeholder copy + live slot state for the in-feed native card. */
+  inFeedAd: AdUnit;
+  inFeedAdSlot?: AdSlotState;
   onArticleClick: (article: Article) => void;
   isMonetizationMode: boolean;
   onOpenAdvertiseModal: () => void;
 }
 
 export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
+  kenyaStories: KENYA_LOCAL_STORIES,
+  globalStories: INTERNATIONAL_STORIES,
+  isLoading = false,
+  inFeedAd,
+  inFeedAdSlot,
   onArticleClick,
   isMonetizationMode,
   onOpenAdvertiseModal
@@ -120,7 +132,12 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
             </article>
           )}
 
+          {!isLoading && KENYA_LOCAL_STORIES.length === 0 && (
+            <p className="py-6 text-center text-xs text-gray-400">No Kenya stories published yet.</p>
+          )}
+
           {/* Local Feed List Items */}
+          {KENYA_LOCAL_STORIES.length > 1 && (
           <div className="divide-y divide-gray-100 bg-white rounded-xl border border-gray-200 overflow-hidden">
             {KENYA_LOCAL_STORIES.slice(1).map((story) => (
               <article
@@ -149,6 +166,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
               </article>
             ))}
           </div>
+          )}
         </div>
 
         {/* ========================================================
@@ -169,12 +187,18 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
 
           {/* In-Feed Native Sponsored Story Card (Smart Monetization Demonstration) */}
           <AdSlot
-            ad={SAMPLE_ADS.inFeedNative}
+            ad={inFeedAd}
+            slot={inFeedAdSlot}
             isMonetizationMode={isMonetizationMode}
             onOpenAdvertiseModal={onOpenAdvertiseModal}
           />
 
+          {!isLoading && INTERNATIONAL_STORIES.length === 0 && (
+            <p className="py-6 text-center text-xs text-gray-400">No international stories published yet.</p>
+          )}
+
           {/* Global Feed List Items */}
+          {INTERNATIONAL_STORIES.length > 0 && (
           <div className="divide-y divide-gray-100 bg-white rounded-xl border border-gray-200 overflow-hidden">
             {INTERNATIONAL_STORIES.map((story) => (
               <article
@@ -206,6 +230,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
               </article>
             ))}
           </div>
+          )}
 
         </div>
 

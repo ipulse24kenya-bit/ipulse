@@ -29,7 +29,12 @@ export interface Article {
   isHero?: boolean;
   isBreaking?: boolean;
   shares?: number;
+  slug?: string;
+  placement?: ArticlePlacement;
+  isTrending?: boolean;
 }
+
+export type ArticlePlacement = 'hero_main' | 'hero_left' | 'hero_sub' | 'hero_right' | 'feed';
 
 export interface VideoItem {
   id: string;
@@ -42,6 +47,7 @@ export interface VideoItem {
   isLive?: boolean;
   isReel?: boolean; // 9:16 vertical short
   author: string;
+  youtubeId?: string; // YouTube embed id (live data). Absent only in the offline mock fallback.
 }
 
 export interface AudioItem {
@@ -67,4 +73,34 @@ export interface AdUnit {
   imageUrl?: string;
   cpm: string;
   estimatedImpressions: string;
+}
+
+export type AdSlotKey = 'top_banner' | 'in_feed_1' | 'in_feed_2' | 'watch_listen_banner';
+
+export interface AdSlotConfig {
+  slotKey: AdSlotKey;
+  label: string;
+  mode: 'adsense' | 'direct' | 'hidden';
+  adsenseSlotId: string | null;
+  sponsorName: string | null;
+  desktopImageUrl: string | null;
+  mobileImageUrl: string | null;
+  targetUrl: string | null;
+}
+
+/**
+ * Live ad slot state passed to <AdSlot>:
+ * - undefined → config unavailable (still loading, or the query errored): show the styled placeholder.
+ * - null      → query succeeded but the slot is not active (hidden / outside schedule): render nothing.
+ */
+export type AdSlotState = AdSlotConfig | null | undefined;
+
+export interface AdBookingPayload {
+  businessName: string;
+  contactName: string;
+  contactEmail: string;
+  phone?: string;
+  requestedSlotKey: AdSlotKey;
+  durationDays?: number;
+  notes?: string;
 }

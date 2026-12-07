@@ -1,0 +1,129 @@
+import { getSupabase } from './client';
+import { mapAdSlot, mapArticle, mapBriefing, mapVideo } from './mappers';
+import type {
+  AdBookingPayload,
+  AdSlotConfig,
+  Article,
+  AudioItem,
+  Edition,
+  VideoItem,
+} from '../../types';
+
+/** Editions a reader of `edition` should see ('both' rows appear in every edition). */
+function editionsFor(edition: Edition): string[] | null {
+  if (edition === 'kenya') return ['kenya', 'both'];
+  if (edition === 'international') return ['international', 'both'];
+  return null; // 'all'
+}
+
+/** Published articles for an edition, newest first. */
+export async function fetchHomeArticles(edition: Edition): Promise<Article[]> {
+  let query = getSupabase()
+    .from('articles')
+    .select('*')
+    .eq('status', 'published')
+    .order('published_at', { ascending: false });
+
+  const editions = editionsFor(edition);
+  if (editions) query = query.in('edition', editions);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data.map(mapArticle);
+}
+
+/** Published `feed` stories across all editions, for the Kenya vs World dual track. */
+export async function fetchFeedArticles(): Promise<Article[]> {
+  const { data, error } = await getSupabase()
+    .from('articles')
+    .select('*')
+    .eq('status', 'published')
+    .eq('placement', 'feed')
+    .order('published_at', { ascending: false });
+  if (error) throw error;
+  return data.map(mapArticle);
+}
+
+export async function fetchTrendingHeadlines(limit = 8): Promise<Article[]> {
+  const { data, error } = await getSupabase()
+    .from('articles')
+    .select('*')
+    .eq('status', 'published')
+    .eq('is_trending', true)
+    .order('published_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data.map(mapArticle);
+}
+
+export async function fetchVideos(): Promise<VideoItem[]> {
+  const { data, error } = await getSupabase()
+    .from('videos')
+    .select('*')
+    .eq('status', 'published')
+    .order('is_featured_live', { ascending: false })
+    .order('published_at', { ascending: false });
+  if (error) throw error;
+  return data.map(mapVideo);
+}
+
+export async function fetchBriefings(): Promise<AudioItem[]> {
+  const { data, error } = await getSupabase()
+    .from('briefings')
+    .select('*')
+    .eq('status', 'published')
+    .order('published_at', { ascending: false });
+  if (error) throw error;
+  return data.map(mapBriefing);
+}
+
+/**
+ * Active ad slots keyed by slot_key. RLS only returns slots that are not hidden
+ * and inside their starts_at/ends_at window; the mode filter is repeated here for safety.
+ */
+export async function fetchAdSlots(): Promise<Record<string, AdSlotConfig>> {
+  const { data, error } = await getSupabase().from('ad_slots').select('*').neq('mode', 'hidden');
+  if (error) throw error;
+  const slots: Record<string, AdSlotConfig> = {};
+  for (const row of data) slots[row.slot_key] = mapAdSlot(row);
+  return slots;
+}
+
+/** Escape characters that are special inside a PostgREST `or` filter / ILIKE pattern. */
+function sanitizeSearchTerm(term: string): string {
+  return term
+    .replace(/[\\%_]/g, (c) => `\\${c}`)
+    .replace(/[,()*"]/g, ' ')
+    .trim();
+}
+
+/** Case-insensitive search across title, excerpt and category of published articles. */
+export async function searchArticles(query: string, limit = 20): Promise<Article[]> {
+  const term = sanitizeSearchTerm(query);
+  if (!term) return [];
+  const pattern = `%${term}%`;
+  const { data, error } = await getSupabase()
+    .from('articles')
+    .select('*')
+    .eq('status', 'published')
+    .or(`title.ilike.${pattern},excerpt.ilike.${pattern},category.ilike.${pattern}`)
+    .order('published_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data.map(mapArticle);
+}
+
+/** Public ad booking request; RLS only accepts status = 'pending'. */
+export async function insertAdBooking(payload: AdBookingPayload): Promise<void> {
+  const { error } = await getSupabase().from('ad_bookings').insert({
+    business_name: payload.businessName.trim(),
+    contact_name: payload.contactName.trim(),
+    contact_email: payload.contactEmail.trim(),
+    phone: payload.phone?.trim() || null,
+    requested_slot_key: payload.requestedSlotKey,
+    duration_days: payload.durationDays ?? null,
+    notes: payload.notes?.trim() || null,
+    status: 'pending',
+  });
+  if (error) throw error;
+}
