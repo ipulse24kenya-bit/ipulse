@@ -127,3 +127,16 @@ export async function insertAdBooking(payload: AdBookingPayload): Promise<void> 
   });
   if (error) throw error;
 }
+
+/** Published articles in one category (all editions), newest first — powers the navbar category tabs. */
+export async function fetchCategoryArticles(category: string, limit = 60): Promise<Article[]> {
+  const { data, error } = await getSupabase()
+    .from('articles')
+    .select('*')
+    .eq('status', 'published')
+    .eq('category', category)
+    .order('published_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data.map(mapArticle);
+}

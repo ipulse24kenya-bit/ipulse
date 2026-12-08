@@ -200,7 +200,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
         </p>
 
         <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between">
-          <span className="text-[11px] font-medium text-gray-400">Verified Sponsor</span>
+          <span className="text-[11px] font-medium text-gray-400">iPulse24 Ad Desk</span>
           <button
             onClick={onOpenAdvertiseModal}
             className="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform"

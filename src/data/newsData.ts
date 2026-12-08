@@ -346,37 +346,38 @@ export const AUDIO_TRACKS: AudioItem[] = [
   }
 ];
 
+// Neutral iPulse24 house copy shown in ad slots until AdSense is approved or a direct sponsor is booked.
 export const SAMPLE_ADS: Record<string, AdUnit> = {
   topLeaderboard: {
-    id: 'ad-top-leaderboard',
+    id: 'house-top-leaderboard',
     slotType: 'leaderboard',
-    sponsorName: 'Safaricom 5G',
-    headline: 'Experience Kenya\'s Fastest 5G Network Across 47 Counties',
-    tagline: 'Stream live news without buffering. Connect your home & office today with Unlimited 5G Wi-Fi.',
-    ctaText: 'Get 5G Now',
+    sponsorName: 'Advertise on iPulse24',
+    headline: 'Reach Kenya & Global Readers',
+    tagline: 'Put your brand in front of a mobile-first audience across all 47 counties and beyond.',
+    ctaText: 'Advertise Here',
     ctaLink: '#',
     cpm: '$6.50',
     estimatedImpressions: '280,000 / day'
   },
   inFeedNative: {
-    id: 'ad-infeed-safaricom',
+    id: 'house-in-feed',
     slotType: 'native-card',
-    sponsorName: 'Kenya Airways (KQ)',
-    headline: 'Fly to New York Non-Stop: Special Seasonal Fares from Nairobi',
-    tagline: 'Experience authentic African hospitality with direct flights to 40+ destinations worldwide.',
-    ctaText: 'Book Flight',
+    sponsorName: 'iPulse24 Partnerships',
+    headline: 'Advertise on iPulse24 — Reach Kenya & Global Readers',
+    tagline: 'Native in-feed placements that sit alongside our top stories. Book a campaign in minutes.',
+    ctaText: 'Book a Campaign',
     ctaLink: '#',
-    imageUrl: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=800&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=800&q=80',
     cpm: '$8.20',
     estimatedImpressions: '195,000 / day'
   },
   mobileSlimBanner: {
-    id: 'ad-mobile-slim',
+    id: 'house-mobile-slim',
     slotType: 'leaderboard',
-    sponsorName: 'M-Pesa Global',
-    headline: 'Send & Receive Money Internationally in Seconds',
-    tagline: 'Direct to your phone with zero hidden bank fees.',
-    ctaText: 'Transact Now',
+    sponsorName: 'Advertise on iPulse24',
+    headline: 'Your brand here — reach readers on the go',
+    tagline: 'Mobile banner placements across Kenya & global editions.',
+    ctaText: 'Advertise',
     ctaLink: '#',
     cpm: '$5.00',
     estimatedImpressions: '450,000 / day'

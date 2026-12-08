@@ -7,19 +7,31 @@ import { BottomAudioPlayer } from './components/BottomAudioPlayer';
 import { ArticleReaderModal } from './components/ArticleReaderModal';
 import { AdPartnerModal } from './components/AdPartnerModal';
 import { SearchModal } from './components/SearchModal';
-import { SignInModal } from './components/SignInModal';
 import { AdSlot } from './components/AdSlot';
 import { Footer } from './components/Footer';
+import { CategoryFeed } from './components/CategoryFeed';
 
 import { Edition, Category, Article, AudioItem } from './types';
 import { useHomeData } from './hooks/useHomeData';
+import { useStaffSession } from './hooks/useStaffSession';
+import { CATEGORY_ALIASES } from './lib/categories';
+import { navigate } from './lib/router';
 // Styled placeholder copy for ad positions awaiting AdSense approval / a direct booking.
 import { SAMPLE_ADS } from './data/newsData';
 
 export function App() {
   // Navigation & Edition state
   const [currentEdition, setCurrentEdition] = useState<Edition>('kenya');
-  const [selectedCategory, setSelectedCategory] = useState<Category>('Kenya');
+  // 'All' = full front page; any other value shows that category's live feed.
+  const [selectedCategory, setSelectedCategory] = useState<Category>('All');
+  const isStaffSignedIn = useStaffSession();
+
+  const handleSelectCategory = (cat: Category | string) => {
+    const resolved = (CATEGORY_ALIASES[cat] ?? cat) as Category;
+    setSelectedCategory(resolved);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const showFrontPage = () => handleSelectCategory('All');
 
   // Live Supabase data (falls back to bundled content only on query errors)
   const {
@@ -57,7 +69,6 @@ export function App() {
   // Modals
   const [activeArticle, setActiveArticle] = useState<Article | null>(null);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
-  const [signInOpen, setSignInOpen] = useState<boolean>(false);
   const [advertiseModalOpen, setAdvertiseModalOpen] = useState<boolean>(false);
 
   // Handlers
@@ -110,9 +121,11 @@ export function App() {
         currentEdition={currentEdition}
         onSelectEdition={setCurrentEdition}
         selectedCategory={selectedCategory}
-        onSelectCategory={setSelectedCategory}
+        onSelectCategory={handleSelectCategory}
         onOpenSearch={() => setSearchOpen(true)}
-        onOpenSignIn={() => setSignInOpen(true)}
+        onOpenSignIn={() => navigate('/admin')}
+        isStaffSignedIn={isStaffSignedIn}
+        onLogoClick={showFrontPage}
         onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
         onToggleWatch={handleScrollToWatch}
         onToggleListen={handleToggleNavbarListen}
@@ -135,6 +148,14 @@ export function App() {
 
       {/* 3. EDITORIAL HERO GRID (Exact 12-Column Layout from Reference Image) */}
       <main className="flex-1">
+        {selectedCategory !== 'All' ? (
+          <CategoryFeed
+            category={selectedCategory}
+            onArticleClick={handleArticleClick}
+            onBackToFrontPage={showFrontPage}
+          />
+        ) : (
+        <>
         <HeroEditorialGrid
           currentEdition={currentEdition}
           articles={heroArticles}
@@ -171,6 +192,8 @@ export function App() {
           isMonetizationMode={isMonetizationMode}
           onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
         />
+        </>
+        )}
       </main>
 
       {/* 6. PERSISTENT BOTTOM AUDIO PLAYER (When launched via "🎧 Listen" or podcast cards) */}
@@ -207,16 +230,10 @@ export function App() {
         fallbackArticles={loadedArticles}
       />
 
-      {/* 10. SIGN IN MODAL */}
-      <SignInModal
-        isOpen={signInOpen}
-        onClose={() => setSignInOpen(false)}
-      />
-
       {/* 11. FOOTER */}
       <Footer
         onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
-        onSelectCategory={(cat) => setSelectedCategory(cat)}
+        onSelectCategory={handleSelectCategory}
       />
 
     </div>

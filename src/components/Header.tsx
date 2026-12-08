@@ -13,6 +13,7 @@ import {
   Share2
 } from 'lucide-react';
 import { Edition, Category } from '../types';
+import { NAV_CATEGORIES } from '../lib/categories';
 
 interface HeaderProps {
   /** Live trending headlines for the ticker (empty → ticker line stays blank). */
@@ -29,20 +30,13 @@ interface HeaderProps {
   isMonetizationMode: boolean;
   onToggleMonetizationMode: () => void;
   onArticleClick?: (title: string) => void;
+  /** Logo click → back to the full front page. */
+  onLogoClick?: () => void;
+  /** Active staff session → the Sign In pill reads "Dashboard". */
+  isStaffSignedIn?: boolean;
 }
 
-const CATEGORIES: Category[] = [
-  'Kenya',
-  'US',
-  'World',
-  'Politics',
-  'Business',
-  'Health',
-  'Entertainment',
-  'Sports',
-  'Tech',
-  'Travel'
-];
+const CATEGORIES: Category[] = NAV_CATEGORIES;
 
 export const Header: React.FC<HeaderProps> = ({
   tickerHeadlines: TICKER_HEADLINES,
@@ -57,7 +51,9 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleListen,
   isMonetizationMode,
   onToggleMonetizationMode,
-  onArticleClick
+  onArticleClick,
+  onLogoClick,
+  isStaffSignedIn = false
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -112,7 +108,14 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {/* iPulse24 Brand Logo - Exact Serif & Crimson Accent */}
-          <a href="#" className="flex items-baseline group select-none">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              onLogoClick?.();
+            }}
+            className="flex items-baseline group select-none"
+          >
             <span className="font-serif text-2xl sm:text-3xl font-extrabold tracking-tight text-[#D90429] transition-transform group-hover:scale-105 inline-block">
               ipulse
             </span>
@@ -205,7 +208,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onOpenSignIn}
             className="hidden sm:inline-flex items-center px-4 py-1.5 text-xs font-bold text-gray-800 border border-gray-300 rounded-full hover:bg-gray-50 transition-colors shadow-2xs"
           >
-            Sign In
+            {isStaffSignedIn ? 'Dashboard' : 'Sign In'}
           </button>
         </div>
       </div>

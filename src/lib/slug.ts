@@ -1,0 +1,12 @@
+/** URL-safe slug: "Kenya's KSh 1T plan!" → "kenyas-ksh-1t-plan" */
+export function slugify(input: string, maxLength = 80): string {
+  return input
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLength)
+    .replace(/-+$/g, '');
+}
