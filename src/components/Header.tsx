@@ -45,6 +45,30 @@ interface HeaderProps {
 
 const CATEGORIES: Category[] = NAV_CATEGORIES;
 
+/** Watch pill: icon-only circle on phones, labelled from sm up. */
+const WatchButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button
+    onClick={onClick}
+    aria-label="Watch"
+    className="shrink-0 flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors whitespace-nowrap"
+  >
+    <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
+    <span className="hidden sm:inline">Watch</span>
+  </button>
+);
+
+/** Listen pill: icon-only circle on phones, labelled from sm up. */
+const ListenButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button
+    onClick={onClick}
+    aria-label="Listen"
+    className="shrink-0 flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors whitespace-nowrap"
+  >
+    <Headphones className="w-3.5 h-3.5 text-[#D90429]" />
+    <span className="hidden sm:inline">Listen</span>
+  </button>
+);
+
 export const Header: React.FC<HeaderProps> = ({
   tickerHeadlines: TICKER_HEADLINES,
   currentEdition,
@@ -87,6 +111,34 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, [accountMenuOpen]);
 
+  // lg+ category strip: fade the right edge while more categories are off-screen, and let a
+  // normal (vertical) mouse wheel scroll it sideways since its scrollbar is hidden.
+  const catStripRef = useRef<HTMLDivElement>(null);
+  const [catStripFade, setCatStripFade] = useState(false);
+  useEffect(() => {
+    const el = catStripRef.current;
+    if (!el) return;
+    const update = () => setCatStripFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      const atStart = el.scrollLeft <= 0 && e.deltaY < 0;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
+      if (atStart || atEnd) return; // let the page scroll
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      el.removeEventListener('wheel', onWheel);
+      ro.disconnect();
+    };
+  }, []);
+
   const isSignedIn = account.status === 'signed_in';
   const isReader = isSignedIn && !account.isStaff;
   const alertsOn = account.profile?.newsletter_opt_in ?? false;
@@ -100,8 +152,8 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200 transition-all shadow-sm">
       {/* 1. TOP UTILITY / CLIENT PRESENTATION BAR (Discreet & high-value) */}
-      <div className="bg-gray-900 text-gray-300 text-xs px-3 sm:px-6 py-1 flex items-center justify-between border-b border-gray-800">
-        <div className="flex items-center gap-3">
+      <div className="bg-gray-900 text-gray-300 text-xs px-3 sm:px-6 py-1 flex items-center justify-between gap-2 border-b border-gray-800">
+        <div className="flex items-center gap-3 min-w-0 whitespace-nowrap">
           <span className="inline-flex items-center gap-1.5 text-red-400 font-semibold uppercase tracking-wider text-[10px]">
             <span className="w-2 h-2 rounded-full bg-red-500 animate-ping inline-block"></span>
             Live Wire
@@ -111,7 +163,7 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           {/* CLIENT PRESENTATION: MONETIZATION AD PREVIEW TOGGLE */}
           <button
             onClick={onToggleMonetizationMode}
@@ -123,7 +175,13 @@ export const Header: React.FC<HeaderProps> = ({
             title="Toggle Monetization Inspection Mode"
           >
             <DollarSign className="w-3.5 h-3.5" />
-            <span>{isMonetizationMode ? 'Ad Placements: ON (Inspecting)' : 'View Ad Placements'}</span>
+            <span className="whitespace-nowrap">
+              {isMonetizationMode ? (
+                <>Ad Placements: ON<span className="hidden sm:inline"> (Inspecting)</span></>
+              ) : (
+                <>View Ad Placements</>
+              )}
+            </span>
           </button>
 
           <button
@@ -136,12 +194,13 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* 2. MAIN NAV BAR */}
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+      {/* Left + right blocks never shrink; only the middle nav strip gives way (and scrolls) so actions are never clipped. */}
+      <div className="max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center gap-1 sm:gap-3">
         {/* Left: Mobile hamburger + Brand Logo + Quick Edition Switcher */}
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-4 shrink-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-1.5 -ml-1 text-gray-700 hover:text-black hover:bg-gray-100 rounded-md focus:outline-none"
+            className="p-1 sm:p-1.5 -ml-1 text-gray-700 hover:text-black hover:bg-gray-100 rounded-md focus:outline-none"
             aria-label="Open Navigation Drawer"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -156,7 +215,7 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             className="flex items-baseline group select-none"
           >
-            <span className="font-serif text-2xl sm:text-3xl font-extrabold tracking-tight text-[#D90429] transition-transform group-hover:scale-105 inline-block">
+            <span className="font-serif text-[22px] sm:text-3xl font-extrabold tracking-tight text-[#D90429] transition-transform group-hover:scale-105 inline-block">
               ipulse
             </span>
             <span className="font-sans text-sm sm:text-base font-black text-gray-900 ml-0.5 align-super">
@@ -165,10 +224,10 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
 
           {/* SEGMENTED EDITION QUICK TOGGLE PILL [ 🇰🇪 Kenya | 🌍 International ] */}
-          <div className="inline-flex items-center p-0.5 bg-gray-100 border border-gray-200 rounded-full shadow-inner text-xs font-semibold ml-1 sm:ml-2">
+          <div className="inline-flex items-center p-0.5 bg-gray-100 border border-gray-200 rounded-full shadow-inner text-xs font-semibold sm:ml-2">
             <button
               onClick={() => onSelectEdition('kenya')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-full transition-all text-[11px] sm:text-xs ${
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full transition-all text-[11px] sm:text-xs ${
                 currentEdition === 'kenya'
                   ? 'bg-white text-gray-900 shadow-sm font-bold'
                   : 'text-gray-500 hover:text-gray-900'
@@ -180,7 +239,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={() => onSelectEdition('international')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-full transition-all text-[11px] sm:text-xs ${
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full transition-all text-[11px] sm:text-xs ${
                 currentEdition === 'international'
                   ? 'bg-white text-gray-900 shadow-sm font-bold'
                   : 'text-gray-500 hover:text-gray-900'
@@ -193,15 +252,25 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Center: Desktop Editorial Category Nav */}
-        <nav className="hidden xl:flex items-center space-x-5 text-sm font-semibold text-gray-700">
+        {/* Center (lg+): categories + Watch + Listen. Takes the leftover width and scrolls sideways
+            (hidden scrollbar) when it can't fit, instead of pushing the right-hand actions off-screen. */}
+        <nav aria-label="Sections" className="hidden lg:flex min-w-0 flex-1 items-center gap-3 xl:gap-4">
+          <div
+            ref={catStripRef}
+            className="min-w-0 flex-1 flex items-center gap-3 xl:gap-4 overflow-x-auto no-scrollbar text-xs xl:text-sm font-semibold text-gray-700 px-1"
+            style={
+              catStripFade
+                ? { maskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)', WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)' }
+                : undefined
+            }
+          >
           {CATEGORIES.map((cat) => {
             const isActive = selectedCategory === cat;
             return (
               <button
                 key={cat}
                 onClick={() => onSelectCategory(cat)}
-                className={`relative py-1 transition-colors hover:text-[#D90429] ${
+                className={`relative shrink-0 whitespace-nowrap py-1 transition-colors hover:text-[#D90429] ${
                   isActive ? 'text-[#D90429] font-bold' : ''
                 }`}
               >
@@ -212,42 +281,38 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             );
           })}
+          </div>
+          <div className="shrink-0 flex items-center gap-2">
+            <span className="w-px h-5 bg-gray-200" aria-hidden="true" />
+            <WatchButton onClick={onToggleWatch} />
+            <ListenButton onClick={onToggleListen} />
+          </div>
         </nav>
 
-        {/* Right: Multimedia Actions, Search & Sign In */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Watch Button */}
-          <button
-            onClick={onToggleWatch}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors"
-          >
-            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
-            <span>Watch</span>
-          </button>
+        {/* Below lg: push the actions to the right edge. */}
+        <div className="flex-1 lg:hidden" aria-hidden="true" />
 
-          {/* Listen Button */}
-          <button
-            onClick={onToggleListen}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors"
-          >
-            <Headphones className="w-3.5 h-3.5 text-[#D90429]" />
-            <span className="hidden sm:inline">Listen</span>
-          </button>
+        {/* Right: Search, Dashboard & account (Watch/Listen live here only below lg) */}
+        <div data-header-actions className="flex items-center gap-1 sm:gap-2 xl:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 lg:hidden">
+            <WatchButton onClick={onToggleWatch} />
+            <ListenButton onClick={onToggleListen} />
+          </div>
 
           {/* Search Trigger */}
           <button
             onClick={onOpenSearch}
-            className="p-2 text-gray-600 hover:text-gray-950 hover:bg-gray-100 rounded-full transition-colors"
+            className="p-1.5 sm:p-2 text-gray-600 hover:text-gray-950 hover:bg-gray-100 rounded-full transition-colors"
             aria-label="Search stories"
           >
-            <Search className="w-4 h-4 sm:w-5 sm:h-5" />
+            <Search className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           </button>
 
           {/* Account: Sign In pill, or Dashboard + user menu */}
           {!isSignedIn ? (
             <button
               onClick={onOpenSignIn}
-              className="hidden sm:inline-flex items-center px-4 py-1.5 text-xs font-bold text-gray-800 border border-gray-300 rounded-full hover:bg-gray-50 transition-colors shadow-2xs"
+              className="hidden sm:inline-flex items-center whitespace-nowrap px-4 py-1.5 text-xs font-bold text-gray-800 border border-gray-300 rounded-full hover:bg-gray-50 transition-colors shadow-2xs"
             >
               Sign In
             </button>
@@ -256,10 +321,12 @@ export const Header: React.FC<HeaderProps> = ({
               {account.isStaff && (
                 <button
                   onClick={onOpenDashboard}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-gray-900 rounded-full hover:bg-black transition-colors"
+                  aria-label="Dashboard"
+                  title="Newsroom Dashboard"
+                  className="hidden sm:inline-flex items-center gap-1.5 p-2 xl:px-3.5 xl:py-1.5 text-xs font-bold text-white bg-gray-900 rounded-full hover:bg-black transition-colors whitespace-nowrap"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5" />
-                  Dashboard
+                  <span className="hidden xl:inline">Dashboard</span>
                 </button>
               )}
               <div className="relative" ref={accountMenuRef}>
@@ -268,13 +335,13 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
                   aria-label="Account menu"
-                  className="inline-flex items-center gap-1.5 p-0.5 sm:pr-3 rounded-full border border-gray-300 hover:bg-gray-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 p-0.5 xl:pr-3 rounded-full border border-gray-300 hover:bg-gray-50 transition-colors"
                 >
-                  <span className="w-7 h-7 rounded-full bg-[#D90429] text-white text-[11px] font-black flex items-center justify-center">
+                  <span className="w-7 h-7 rounded-full bg-[#D90429] text-white text-[11px] font-black flex items-center justify-center shrink-0">
                     {account.initials}
                   </span>
-                  <span className="hidden sm:inline text-xs font-bold text-gray-800 max-w-[96px] truncate">{account.displayName}</span>
-                  <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-gray-500" />
+                  <span className="hidden xl:inline text-xs font-bold text-gray-800 max-w-[96px] truncate">{account.displayName}</span>
+                  <ChevronDown className="hidden xl:block w-3.5 h-3.5 text-gray-500" />
                 </button>
 
                 {accountMenuOpen && (
@@ -336,7 +403,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* 3. MOBILE CATEGORY SWIPE BAR (CRITICAL FOR INSTAGRAM THUMB TRAFFIC) */}
-      <div className="xl:hidden bg-white border-t border-gray-100 px-3 py-2 overflow-x-auto no-scrollbar flex items-center gap-1.5">
+      <div className="lg:hidden bg-white border-t border-gray-100 px-3 py-2 overflow-x-auto no-scrollbar flex items-center gap-1.5">
         <button
           onClick={() => onSelectCategory('All')}
           className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-bold transition-all ${

@@ -230,7 +230,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-gray-900 font-sans pb-16 selection:bg-red-500 selection:text-white">
+    <div className="min-h-screen flex flex-col overflow-x-clip bg-[#F8FAFC] text-gray-900 font-sans pb-16 selection:bg-red-500 selection:text-white">
 
       {/* 1. STICKY TOP NAV & TICKER */}
       <Header
