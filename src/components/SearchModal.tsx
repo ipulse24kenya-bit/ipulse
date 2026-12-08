@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Search, X, Clock, ArrowRight, Tag } from 'lucide-react';
 import { Article } from '../types';
 import { searchArticles } from '../lib/supabase/queries';
+import { ModalShell } from './ModalShell';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -64,35 +65,38 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const quickTags = ['Kenya', 'Infrastructure', 'Harambee Stars', 'Technology', 'Floods', 'Business'];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6 pt-16 sm:pt-20">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
-        
-        {/* Search Input Bar */}
-        <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center gap-3">
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      label="Search stories"
+      maxWidth="max-w-2xl"
+      align="top"
+      header={
+        /* Search Input Bar */
+        <div className="py-2 sm:py-3 flex items-center gap-3">
           <Search className="w-5 h-5 text-gray-400 flex-shrink-0" />
           <input
-            type="text"
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search breaking stories, counties, politics, tech..."
+            placeholder="Search stories, counties, politics, tech..."
             autoFocus
-            className="w-full text-base sm:text-lg font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none"
+            aria-label="Search stories"
+            className="w-full min-w-0 text-base sm:text-lg font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none bg-transparent"
           />
           {query && (
             <button
+              type="button"
               onClick={() => setQuery('')}
-              className="p-1 text-gray-400 hover:text-gray-600 rounded-full"
+              aria-label="Clear search"
+              className="p-2 text-gray-400 hover:text-gray-600 rounded-full shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-          <button
-            onClick={onClose}
-            className="text-xs font-bold text-gray-500 hover:text-gray-900 px-2 py-1 rounded-md bg-gray-100"
-          >
-            ESC
-          </button>
         </div>
+      }
+    >
 
         {/* Quick Tag Pills */}
         <div className="px-5 py-3 bg-gray-50 border-b border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
@@ -111,7 +115,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         </div>
 
         {/* Search Results List */}
-        <div className="p-4 max-h-[380px] overflow-y-auto divide-y divide-gray-100">
+        <div className="p-4 divide-y divide-gray-100">
           {query.trim() !== '' && !isSearching && results.length === 0 && (
             <div className="py-8 text-center text-sm text-gray-500">
               No stories found for "<strong className="text-gray-800">{query}</strong>". Try searching for "Kenya", "Business" or "Tech".
@@ -154,8 +158,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             </div>
           )}
         </div>
-
-      </div>
-    </div>
+    </ModalShell>
   );
 };

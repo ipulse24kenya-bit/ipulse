@@ -10,10 +10,13 @@ import { SearchModal } from './components/SearchModal';
 import { AdSlot } from './components/AdSlot';
 import { Footer } from './components/Footer';
 import { CategoryFeed } from './components/CategoryFeed';
+import { SignInModal } from './components/SignInModal';
+import { SavedStoriesModal } from './components/SavedStoriesModal';
 
 import { Edition, Category, Article, AudioItem } from './types';
 import { useHomeData } from './hooks/useHomeData';
-import { useStaffSession } from './hooks/useStaffSession';
+import { useAccount } from './hooks/useAccount';
+import { useSavedArticles } from './hooks/useSavedArticles';
 import { CATEGORY_ALIASES } from './lib/categories';
 import { navigate } from './lib/router';
 // Styled placeholder copy for ad positions awaiting AdSense approval / a direct booking.
@@ -24,7 +27,8 @@ export function App() {
   const [currentEdition, setCurrentEdition] = useState<Edition>('kenya');
   // 'All' = full front page; any other value shows that category's live feed.
   const [selectedCategory, setSelectedCategory] = useState<Category>('All');
-  const isStaffSignedIn = useStaffSession();
+  const account = useAccount();
+  const saved = useSavedArticles(account.user?.id ?? null);
 
   const handleSelectCategory = (cat: Category | string) => {
     const resolved = (CATEGORY_ALIASES[cat] ?? cat) as Category;
@@ -32,6 +36,13 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const showFrontPage = () => handleSelectCategory('All');
+
+  // Edition switch (header pill or drawer): leave any category tab and return to the top of the front page.
+  const handleSelectEdition = (edition: Edition) => {
+    setCurrentEdition(edition);
+    setSelectedCategory('All');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Live Supabase data (falls back to bundled content only on query errors)
   const {
@@ -58,6 +69,20 @@ export function App() {
     return [...byId.values()];
   }, [heroArticles, feedArticles, trendingArticles]);
 
+  // Ticker: current-edition trending stories first. In Global mode, top up with the newest
+  // international stories so the ticker leads with world news even when few are flagged trending.
+  const editionTicker = useMemo(() => {
+    if (trendingArticles.length === 0) return tickerHeadlines; // offline fallback copy
+    const matches = (a: Article) => a.edition === currentEdition || a.edition === 'both';
+    const topUp = currentEdition === 'international'
+      ? [...heroArticles, ...feedArticles].filter((a) => a.edition === 'international')
+      : [];
+    const ordered = [...trendingArticles.filter(matches), ...topUp, ...trendingArticles.filter((a) => !matches(a))];
+    const seen = new Set<string>();
+    const unique = ordered.filter((a) => !seen.has(a.id) && seen.add(a.id));
+    return unique.slice(0, Math.max(8, trendingArticles.length)).map((a) => a.title);
+  }, [trendingArticles, tickerHeadlines, heroArticles, feedArticles, currentEdition]);
+
   // Monetization Presentation Mode
   const [isMonetizationMode, setIsMonetizationMode] = useState<boolean>(false);
 
@@ -70,6 +95,22 @@ export function App() {
   const [activeArticle, setActiveArticle] = useState<Article | null>(null);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [advertiseModalOpen, setAdvertiseModalOpen] = useState<boolean>(false);
+  const [signInOpen, setSignInOpen] = useState<boolean>(false);
+  const [signInReason, setSignInReason] = useState<string | undefined>(undefined);
+  const [savedOpen, setSavedOpen] = useState<boolean>(false);
+
+  const openSignIn = (reason?: string) => {
+    setSignInReason(reason);
+    setSignInOpen(true);
+  };
+
+  const handleToggleSave = (article: Article) => {
+    if (account.status !== 'signed_in') {
+      openSignIn('Sign in or create a free account to save stories for later.');
+      return;
+    }
+    saved.toggle(article);
+  };
 
   // Handlers
   const handleArticleClick = (article: Article) => {
@@ -117,14 +158,17 @@ export function App() {
 
       {/* 1. STICKY TOP NAV & TICKER */}
       <Header
-        tickerHeadlines={tickerHeadlines}
+        tickerHeadlines={editionTicker}
         currentEdition={currentEdition}
-        onSelectEdition={setCurrentEdition}
+        onSelectEdition={handleSelectEdition}
         selectedCategory={selectedCategory}
         onSelectCategory={handleSelectCategory}
         onOpenSearch={() => setSearchOpen(true)}
-        onOpenSignIn={() => navigate('/admin')}
-        isStaffSignedIn={isStaffSignedIn}
+        onOpenSignIn={() => openSignIn()}
+        account={account}
+        savedCount={saved.count}
+        onOpenSaved={() => setSavedOpen(true)}
+        onOpenDashboard={() => navigate('/admin')}
         onLogoClick={showFrontPage}
         onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
         onToggleWatch={handleScrollToWatch}
@@ -191,6 +235,7 @@ export function App() {
           onArticleClick={handleArticleClick}
           isMonetizationMode={isMonetizationMode}
           onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+          edition={currentEdition}
         />
         </>
         )}
@@ -214,6 +259,27 @@ export function App() {
         article={activeArticle}
         onClose={() => setActiveArticle(null)}
         onSelectRelated={(art) => setActiveArticle(art)}
+        isSaved={activeArticle ? saved.isSaved(activeArticle.id) : false}
+        onToggleSave={handleToggleSave}
+      />
+
+      {/* 10. READER ACCOUNT: SIGN IN / CREATE ACCOUNT + SAVED STORIES */}
+      <SignInModal
+        isOpen={signInOpen}
+        onClose={() => setSignInOpen(false)}
+        account={account}
+        reason={signInReason}
+        onStaffSignedIn={() => navigate('/admin')}
+      />
+
+      <SavedStoriesModal
+        isOpen={savedOpen}
+        onClose={() => setSavedOpen(false)}
+        saved={saved}
+        onOpenArticle={(art) => {
+          setSavedOpen(false);
+          setActiveArticle(art);
+        }}
       />
 
       {/* 8. AD PARTNER / MEDIA KIT MODAL */}

@@ -58,7 +58,7 @@ export const VideosTab: React.FC = () => {
         subtitle="16:9 videos fill the main player; 9:16 Shorts appear under “Reels & Shorts”."
         action={
           <div className="flex gap-2">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inputClass} !py-1.5 !text-xs !w-auto`} aria-label="Status filter">
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inputClass} !py-1.5 sm:!text-xs !w-auto`} aria-label="Status filter">
               <option value="">All statuses</option>
               {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>

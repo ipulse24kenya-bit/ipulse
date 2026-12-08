@@ -1,19 +1,23 @@
-import React, { useState } from 'react';
-import { 
-  Menu, 
-  X, 
-  Search, 
-  Radio, 
-  Headphones, 
-  Flame, 
-  DollarSign, 
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Menu,
+  X,
+  Search,
+  Headphones,
+  Flame,
+  DollarSign,
   ChevronDown,
-  Globe,
-  SlidersHorizontal,
-  Share2
+  Bookmark,
+  Bell,
+  LogOut,
+  LayoutDashboard,
+  UserRound,
 } from 'lucide-react';
 import { Edition, Category } from '../types';
 import { NAV_CATEGORIES } from '../lib/categories';
+import type { Account } from '../hooks/useAccount';
+import { useBodyScrollLock, useEscapeKey } from '../hooks/useBodyScrollLock';
 
 interface HeaderProps {
   /** Live trending headlines for the ticker (empty → ticker line stays blank). */
@@ -32,8 +36,11 @@ interface HeaderProps {
   onArticleClick?: (title: string) => void;
   /** Logo click → back to the full front page. */
   onLogoClick?: () => void;
-  /** Active staff session → the Sign In pill reads "Dashboard". */
-  isStaffSignedIn?: boolean;
+  /** Reader / staff session (drives the account pill + menu). */
+  account: Account;
+  savedCount: number;
+  onOpenSaved: () => void;
+  onOpenDashboard: () => void;
 }
 
 const CATEGORIES: Category[] = NAV_CATEGORIES;
@@ -53,9 +60,42 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleMonetizationMode,
   onArticleClick,
   onLogoClick,
-  isStaffSignedIn = false
+  account,
+  savedCount,
+  onOpenSaved,
+  onOpenDashboard,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const closeDrawer = useCallback(() => setMobileMenuOpen(false), []);
+  useBodyScrollLock(mobileMenuOpen);
+  useEscapeKey(mobileMenuOpen, closeDrawer);
+
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const closeAccountMenu = useCallback(() => setAccountMenuOpen(false), []);
+  useEscapeKey(accountMenuOpen, closeAccountMenu);
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+    };
+  }, [accountMenuOpen]);
+
+  const isSignedIn = account.status === 'signed_in';
+  const isReader = isSignedIn && !account.isStaff;
+  const alertsOn = account.profile?.newsletter_opt_in ?? false;
+
+  /** Run an action from inside the drawer, then close it. */
+  const fromDrawer = (fn: () => void) => () => {
+    fn();
+    setMobileMenuOpen(false);
+  };
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200 transition-all shadow-sm">
@@ -203,13 +243,95 @@ export const Header: React.FC<HeaderProps> = ({
             <Search className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
-          {/* Sign In Pill */}
-          <button
-            onClick={onOpenSignIn}
-            className="hidden sm:inline-flex items-center px-4 py-1.5 text-xs font-bold text-gray-800 border border-gray-300 rounded-full hover:bg-gray-50 transition-colors shadow-2xs"
-          >
-            {isStaffSignedIn ? 'Dashboard' : 'Sign In'}
-          </button>
+          {/* Account: Sign In pill, or Dashboard + user menu */}
+          {!isSignedIn ? (
+            <button
+              onClick={onOpenSignIn}
+              className="hidden sm:inline-flex items-center px-4 py-1.5 text-xs font-bold text-gray-800 border border-gray-300 rounded-full hover:bg-gray-50 transition-colors shadow-2xs"
+            >
+              Sign In
+            </button>
+          ) : (
+            <>
+              {account.isStaff && (
+                <button
+                  onClick={onOpenDashboard}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-gray-900 rounded-full hover:bg-black transition-colors"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  Dashboard
+                </button>
+              )}
+              <div className="relative" ref={accountMenuRef}>
+                <button
+                  onClick={() => setAccountMenuOpen((o) => !o)}
+                  aria-haspopup="menu"
+                  aria-expanded={accountMenuOpen}
+                  aria-label="Account menu"
+                  className="inline-flex items-center gap-1.5 p-0.5 sm:pr-3 rounded-full border border-gray-300 hover:bg-gray-50 transition-colors"
+                >
+                  <span className="w-7 h-7 rounded-full bg-[#D90429] text-white text-[11px] font-black flex items-center justify-center">
+                    {account.initials}
+                  </span>
+                  <span className="hidden sm:inline text-xs font-bold text-gray-800 max-w-[96px] truncate">{account.displayName}</span>
+                  <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-gray-500" />
+                </button>
+
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl border border-gray-200 shadow-xl py-1.5 z-[60] text-sm"
+                  >
+                    <div className="px-4 py-2 border-b border-gray-100">
+                      <p className="font-bold text-gray-900 truncate">{account.profile?.full_name || account.displayName}</p>
+                      <p className="text-xs text-gray-500 truncate">{account.user?.email}</p>
+                    </div>
+                    {account.isStaff && (
+                      <button
+                        role="menuitem"
+                        onClick={() => { setAccountMenuOpen(false); onOpenDashboard(); }}
+                        className="w-full min-h-[44px] px-4 flex items-center gap-2.5 text-left font-semibold text-gray-800 hover:bg-gray-50"
+                      >
+                        <LayoutDashboard className="w-4 h-4 text-gray-500" /> Newsroom Dashboard
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      onClick={() => { setAccountMenuOpen(false); onOpenSaved(); }}
+                      className="w-full min-h-[44px] px-4 flex items-center gap-2.5 text-left font-semibold text-gray-800 hover:bg-gray-50"
+                    >
+                      <Bookmark className="w-4 h-4 text-gray-500" />
+                      <span className="flex-1">Saved Stories</span>
+                      <span className="text-xs font-bold bg-gray-100 text-gray-700 rounded-full px-2 py-0.5">{savedCount}</span>
+                    </button>
+                    {isReader && (
+                      <button
+                        role="menuitemcheckbox"
+                        aria-checked={alertsOn}
+                        onClick={() => account.setNewsletterOptIn(!alertsOn)}
+                        className="w-full min-h-[44px] px-4 flex items-center gap-2.5 text-left font-semibold text-gray-800 hover:bg-gray-50"
+                      >
+                        <Bell className="w-4 h-4 text-gray-500" />
+                        <span className="flex-1">Breaking News Alerts</span>
+                        <span className={`relative inline-flex w-9 h-5 rounded-full transition-colors ${alertsOn ? 'bg-emerald-500' : 'bg-gray-300'}`}>
+                          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${alertsOn ? 'translate-x-4' : ''}`} />
+                        </span>
+                      </button>
+                    )}
+                    <div className="border-t border-gray-100 mt-1 pt-1">
+                      <button
+                        role="menuitem"
+                        onClick={() => { setAccountMenuOpen(false); account.signOut(); }}
+                        className="w-full min-h-[44px] px-4 flex items-center gap-2.5 text-left font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        <LogOut className="w-4 h-4" /> Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -268,10 +390,17 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* 5. SLIDE-OUT MOBILE DRAWER */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex">
-          <div className="bg-white w-[82%] max-w-sm h-full p-5 shadow-2xl flex flex-col justify-between overflow-y-auto">
+      {/* 5. SLIDE-OUT DRAWER — portalled to <body> so the header's sticky/backdrop-blur
+             stacking context can't clip it; sits above ticker, ads and audio player. */}
+      {mobileMenuOpen && createPortal(
+        <div className="fixed inset-0 z-[100] h-[100dvh] bg-black/60 backdrop-blur-xs flex" onClick={closeDrawer}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-[82%] max-w-sm h-[100dvh] overflow-y-auto overscroll-contain p-5 shadow-2xl flex flex-col justify-between"
+          >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-gray-200">
                 <div className="flex items-baseline">
@@ -279,11 +408,62 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="font-sans text-xs font-black text-gray-900 ml-0.5">24</span>
                 </div>
                 <button
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-1 rounded-full text-gray-500 hover:bg-gray-100"
+                  onClick={closeDrawer}
+                  aria-label="Close menu"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-100"
                 >
                   <X className="w-6 h-6" />
                 </button>
+              </div>
+
+              {/* Account */}
+              <div className="mt-4">
+                {isSignedIn ? (
+                  <div className="p-3 rounded-xl border border-gray-200 space-y-1">
+                    <div className="flex items-center gap-2.5 pb-2">
+                      <span className="w-9 h-9 rounded-full bg-[#D90429] text-white text-xs font-black flex items-center justify-center shrink-0">
+                        {account.initials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-gray-900 truncate">{account.profile?.full_name || account.displayName}</p>
+                        <p className="text-[11px] text-gray-500 truncate">{account.user?.email}</p>
+                      </div>
+                    </div>
+                    {account.isStaff && (
+                      <button onClick={fromDrawer(onOpenDashboard)} className="w-full min-h-[44px] px-2 rounded-lg flex items-center gap-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-100">
+                        <LayoutDashboard className="w-4 h-4 text-gray-500" /> Newsroom Dashboard
+                      </button>
+                    )}
+                    <button onClick={fromDrawer(onOpenSaved)} className="w-full min-h-[44px] px-2 rounded-lg flex items-center gap-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-100">
+                      <Bookmark className="w-4 h-4 text-gray-500" />
+                      <span className="flex-1 text-left">Saved Stories</span>
+                      <span className="text-xs font-bold bg-gray-100 text-gray-700 rounded-full px-2 py-0.5">{savedCount}</span>
+                    </button>
+                    {isReader && (
+                      <button
+                        onClick={() => account.setNewsletterOptIn(!alertsOn)}
+                        aria-pressed={alertsOn}
+                        className="w-full min-h-[44px] px-2 rounded-lg flex items-center gap-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-100"
+                      >
+                        <Bell className="w-4 h-4 text-gray-500" />
+                        <span className="flex-1 text-left">Breaking News Alerts</span>
+                        <span className={`relative inline-flex w-9 h-5 rounded-full transition-colors ${alertsOn ? 'bg-emerald-500' : 'bg-gray-300'}`}>
+                          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${alertsOn ? 'translate-x-4' : ''}`} />
+                        </span>
+                      </button>
+                    )}
+                    <button onClick={fromDrawer(() => account.signOut())} className="w-full min-h-[44px] px-2 rounded-lg flex items-center gap-2.5 text-sm font-semibold text-red-700 hover:bg-red-50">
+                      <LogOut className="w-4 h-4" /> Sign Out
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={fromDrawer(onOpenSignIn)}
+                    className="w-full min-h-[44px] rounded-xl border border-gray-300 text-sm font-bold text-gray-800 flex items-center justify-center gap-2 hover:bg-gray-50"
+                  >
+                    <UserRound className="w-4 h-4" /> Sign In / Create Account
+                  </button>
+                )}
               </div>
 
               {/* Mobile Edition Toggle */}
@@ -291,16 +471,16 @@ export const Header: React.FC<HeaderProps> = ({
                 <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">Preferred Edition</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={() => { onSelectEdition('kenya'); setMobileMenuOpen(false); }}
-                    className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${
+                    onClick={fromDrawer(() => onSelectEdition('kenya'))}
+                    className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${
                       currentEdition === 'kenya' ? 'bg-[#D90429] text-white' : 'bg-white border text-gray-700'
                     }`}
                   >
                     <span>🇰🇪</span> Kenya Focus
                   </button>
                   <button
-                    onClick={() => { onSelectEdition('international'); setMobileMenuOpen(false); }}
-                    className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${
+                    onClick={fromDrawer(() => onSelectEdition('international'))}
+                    className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${
                       currentEdition === 'international' ? 'bg-[#D90429] text-white' : 'bg-white border text-gray-700'
                     }`}
                   >
@@ -315,8 +495,8 @@ export const Header: React.FC<HeaderProps> = ({
                 {CATEGORIES.map((cat) => (
                   <button
                     key={cat}
-                    onClick={() => { onSelectCategory(cat); setMobileMenuOpen(false); }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold flex items-center justify-between ${
+                    onClick={fromDrawer(() => onSelectCategory(cat))}
+                    className={`w-full min-h-[44px] text-left px-3 py-2 rounded-lg text-sm font-semibold flex items-center justify-between ${
                       selectedCategory === cat ? 'bg-red-50 text-[#D90429]' : 'text-gray-800 hover:bg-gray-100'
                     }`}
                   >
@@ -330,8 +510,8 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Bottom links */}
             <div className="pt-6 border-t border-gray-200 space-y-3">
               <button
-                onClick={() => { onOpenAdvertiseModal(); setMobileMenuOpen(false); }}
-                className="w-full py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 hover:bg-black"
+                onClick={fromDrawer(onOpenAdvertiseModal)}
+                className="w-full min-h-[44px] py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 hover:bg-black"
               >
                 <DollarSign className="w-4 h-4 text-emerald-400" />
                 <span>Advertise with iPulse24</span>
@@ -341,9 +521,8 @@ export const Header: React.FC<HeaderProps> = ({
               </p>
             </div>
           </div>
-
-          <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
-        </div>
+        </div>,
+        document.body
       )}
     </header>
   );

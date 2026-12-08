@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileText, Film, Headphones, Megaphone, Users, ExternalLink, LogOut } from 'lucide-react';
+import { FileText, Film, Headphones, Megaphone, Users, ExternalLink, LogOut, ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
 import { navigate } from '../lib/router';
 import { ROLE_LABELS, type StaffRole } from '../lib/supabase/staff';
 import { useAdminAuth } from './useAdminAuth';
@@ -52,6 +52,38 @@ export default function AdminApp() {
     );
   }
 
+  if (status === 'restricted') {
+    return (
+      <div className="min-h-[100dvh] bg-gray-950 flex flex-col items-center justify-center px-4 py-10">
+        <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 text-center">
+          <ShieldAlert className="w-12 h-12 text-[#D90429] mx-auto mb-3" />
+          <h1 className="font-serif text-xl font-black text-gray-900">Newsroom Access Restricted</h1>
+          <p className="text-sm text-gray-600 mt-2">
+            You’re signed in as <span className="font-semibold text-gray-900 break-all">{auth.restrictedEmail ?? 'a reader account'}</span>.
+            This area is for iPulse24 staff only.
+          </p>
+          <p className="text-xs text-gray-500 mt-2">
+            {auth.notice?.text ?? 'If you’re joining the newsroom, ask a Super Admin to upgrade your account.'}
+          </p>
+          <div className="mt-5 flex flex-col gap-2">
+            <button
+              onClick={() => navigate('/')}
+              className="w-full min-h-[44px] rounded-xl bg-[#D90429] hover:bg-red-700 text-white text-sm font-bold flex items-center justify-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" /> Back to iPulse24
+            </button>
+            <button
+              onClick={auth.signOut}
+              className="w-full min-h-[44px] rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm font-bold flex items-center justify-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" /> Switch Account
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (status === 'signed_out' || !profile) return <AuthScreen auth={auth} />;
 
   return (
@@ -88,12 +120,12 @@ export default function AdminApp() {
         </div>
 
         {/* Role-based tabs */}
-        <nav className="max-w-[1400px] mx-auto px-3 sm:px-6 flex gap-1 overflow-x-auto no-scrollbar">
+        <nav className="max-w-[1400px] mx-auto px-3 sm:px-6 flex gap-1 overflow-x-auto no-scrollbar overscroll-x-contain">
           {allowedTabs.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               onClick={() => setActiveTab(key)}
-              className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+              className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] text-xs font-bold border-b-2 transition-colors ${
                 currentTab === key ? 'border-[#D90429] text-white' : 'border-transparent text-gray-400 hover:text-white'
               }`}
             >
@@ -104,7 +136,7 @@ export default function AdminApp() {
         </nav>
       </header>
 
-      <main className="max-w-[1400px] mx-auto px-3 sm:px-6 py-6">
+      <main className="max-w-[1400px] mx-auto px-3 sm:px-6 py-6 overflow-x-hidden">
         {currentTab === 'articles' && <ArticlesTab userId={profile.id} />}
         {currentTab === 'videos' && <VideosTab />}
         {currentTab === 'briefings' && <BriefingsTab />}

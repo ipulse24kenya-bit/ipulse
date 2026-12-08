@@ -9,7 +9,7 @@ import {
   Sparkles,
   Share2
 } from 'lucide-react';
-import { Article, AdUnit, AdSlotState } from '../types';
+import { Article, AdUnit, AdSlotState, Edition } from '../types';
 import { AdSlot } from './AdSlot';
 
 interface LocalVsGlobalSectionProps {
@@ -24,6 +24,8 @@ interface LocalVsGlobalSectionProps {
   onArticleClick: (article: Article) => void;
   isMonetizationMode: boolean;
   onOpenAdvertiseModal: () => void;
+  /** Global edition leads with the International track. */
+  edition?: Edition;
 }
 
 export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
@@ -34,9 +36,17 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
   inFeedAdSlot,
   onArticleClick,
   isMonetizationMode,
-  onOpenAdvertiseModal
+  onOpenAdvertiseModal,
+  edition = 'kenya'
 }) => {
-  const [mobileTrack, setMobileTrack] = useState<'kenya' | 'global'>('kenya');
+  const globalFirst = edition === 'international';
+  const [mobileTrack, setMobileTrack] = useState<'kenya' | 'global'>(globalFirst ? 'global' : 'kenya');
+  // Switching edition re-selects the matching mobile tab (state adjusted during render).
+  const [trackedEdition, setTrackedEdition] = useState(globalFirst);
+  if (trackedEdition !== globalFirst) {
+    setTrackedEdition(globalFirst);
+    setMobileTrack(globalFirst ? 'global' : 'kenya');
+  }
 
   return (
     <section className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 py-8">
@@ -84,7 +94,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
         {/* ========================================================
             TRACK 1: 🇰🇪 KENYA LOCAL PULSE (Counties, SMEs, Devolution)
             ======================================================== */}
-        <div className={`space-y-4 ${mobileTrack === 'global' ? 'hidden sm:block' : 'block'}`}>
+        <div className={`space-y-4 ${globalFirst ? 'lg:order-2' : ''} ${mobileTrack === 'global' ? 'hidden sm:block' : 'block'}`}>
           <div className="flex items-center justify-between pb-2 border-b-2 border-red-600">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600"></span>
@@ -172,7 +182,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
         {/* ========================================================
             TRACK 2: 🌍 GLOBAL PULSE (US, Europe, Markets & Tech)
             ======================================================== */}
-        <div className={`space-y-4 ${mobileTrack === 'kenya' ? 'hidden sm:block' : 'block'}`}>
+        <div className={`space-y-4 ${globalFirst ? 'sm:order-first lg:order-1' : ''} ${mobileTrack === 'kenya' ? 'hidden sm:block' : 'block'}`}>
           <div className="flex items-center justify-between pb-2 border-b-2 border-gray-800">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>

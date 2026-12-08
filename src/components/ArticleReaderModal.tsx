@@ -1,36 +1,28 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Clock, 
-  Share2, 
-  Bookmark, 
-  Check, 
-  Copy, 
-  Send, 
-  ExternalLink,
-  ThumbsUp,
-  MessageCircle,
-  Type
-} from 'lucide-react';
+import { Clock, Bookmark, BookmarkCheck, Check, Copy, ThumbsUp, Type } from 'lucide-react';
 import { Article } from '../types';
+import { ModalShell } from './ModalShell';
 
 interface ArticleReaderModalProps {
   article: Article | null;
   onClose: () => void;
   onSelectRelated: (article: Article) => void;
+  /** Bookmark state for this article. */
+  isSaved?: boolean;
+  /** Save / unsave when signed in; prompts sign-in when signed out. */
+  onToggleSave?: (article: Article) => void;
 }
 
 export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   article,
   onClose,
-  onSelectRelated
+  isSaved = false,
+  onToggleSave,
 }) => {
   const [fontSize, setFontSize] = useState<'normal' | 'large'>('normal');
   const [copied, setCopied] = useState(false);
   const [likes, setLikes] = useState(148);
   const [hasLiked, setHasLiked] = useState(false);
-
-  if (!article) return null;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -48,50 +40,63 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     }
   };
 
-  const paragraphs = article.content || [
-    article.excerpt,
-    "The ongoing development signals a major shift in policy alignment, with key industry stakeholders emphasizing rapid execution and public accountability across affected sectors.",
-    "Economic observers note that while short-term adjustment pains may emerge, long-term indicators point toward greater regional trade integration and job creation.",
-    "County representatives and civil society groups have welcomed the dialogue, urging continued transparency and public participation at every stage of rollout."
-  ];
+  const paragraphs = article
+    ? article.content || [
+        article.excerpt,
+        "The ongoing development signals a major shift in policy alignment, with key industry stakeholders emphasizing rapid execution and public accountability across affected sectors.",
+        "Economic observers note that while short-term adjustment pains may emerge, long-term indicators point toward greater regional trade integration and job creation.",
+        "County representatives and civil society groups have welcomed the dialogue, urging continued transparency and public participation at every stage of rollout."
+      ]
+    : [];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="relative bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl my-auto border border-gray-100 flex flex-col">
-        
-        {/* Sticky Top Bar within reader */}
-        <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md px-4 sm:px-6 py-3 border-b border-gray-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="bg-[#D90429] text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase">
-              {article.category}
-            </span>
-            <span className="text-xs text-gray-400">•</span>
-            <span className="text-xs text-gray-500 font-medium">{article.readTime || '3 min read'}</span>
+    <ModalShell
+      isOpen={Boolean(article)}
+      onClose={onClose}
+      label={article?.title ?? 'Article'}
+      maxWidth="max-w-3xl"
+      header={
+        article && (
+          <div className="flex items-center justify-between gap-2 py-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="bg-[#D90429] text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase shrink-0">
+                {article.category}
+              </span>
+              <span className="text-xs text-gray-400 hidden sm:inline">•</span>
+              <span className="text-xs text-gray-500 font-medium truncate hidden sm:inline">{article.readTime || '3 min read'}</span>
+            </div>
+
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              {onToggleSave && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSave(article)}
+                  aria-pressed={isSaved}
+                  className={`min-h-[40px] px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                    isSaved ? 'bg-red-50 text-[#D90429] border border-red-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+                  }`}
+                >
+                  {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                  <span>{isSaved ? 'Saved' : 'Save'}</span>
+                </button>
+              )}
+
+              {/* Font size toggle */}
+              <button
+                type="button"
+                onClick={() => setFontSize(fontSize === 'normal' ? 'large' : 'normal')}
+                className="min-h-[40px] px-2 rounded-lg text-gray-600 hover:bg-gray-100 text-xs font-bold flex items-center gap-1"
+                title="Toggle Font Size"
+              >
+                <Type className="w-4 h-4" />
+                <span>{fontSize === 'normal' ? 'A+' : 'A-'}</span>
+              </button>
+            </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            {/* Font size toggle */}
-            <button
-              onClick={() => setFontSize(fontSize === 'normal' ? 'large' : 'normal')}
-              className="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100 text-xs font-bold flex items-center gap-1"
-              title="Toggle Font Size"
-            >
-              <Type className="w-4 h-4" />
-              <span>{fontSize === 'normal' ? 'A+' : 'A-'}</span>
-            </button>
-
-            {/* Close modal */}
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-full text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-              aria-label="Close reader"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Article Body Container */}
+        )
+      }
+    >
+      {article && (
         <div className="p-4 sm:p-8 space-y-6">
           {/* Headline */}
           <h1 className="font-serif font-black text-2xl sm:text-3xl lg:text-4xl text-gray-900 leading-tight">
@@ -155,7 +160,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           </div>
 
           {/* Reader engagement reactions */}
-          <div className="pt-6 border-t border-gray-100 flex items-center justify-between">
+          <div className="pt-6 border-t border-gray-100 flex flex-wrap gap-3 items-center justify-between">
             <button
               onClick={handleLike}
               className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all ${
@@ -170,9 +175,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               Published by iPulse24 Media Kenya • ipulse24.com
             </div>
           </div>
-
         </div>
-      </div>
-    </div>
+      )}
+    </ModalShell>
   );
 };

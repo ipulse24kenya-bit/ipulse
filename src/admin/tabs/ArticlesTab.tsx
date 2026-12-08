@@ -82,7 +82,7 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
     <select
       value={filters[key]}
       onChange={(e) => setFilters((f) => ({ ...f, [key]: e.target.value }))}
-      className={`${inputClass} !py-1.5 !text-xs`}
+      className={`${inputClass} !py-1.5 sm:!text-xs`}
       aria-label={label}
     >
       <option value="">All {label.toLowerCase()}</option>
@@ -112,7 +112,7 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
               value={filters.q}
               onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
               placeholder="Search title, slug or excerpt…"
-              className={`${inputClass} !py-1.5 !text-xs pl-8`}
+              className={`${inputClass} !py-1.5 sm:!text-xs pl-8`}
             />
           </div>
           {filterSelect('status', 'Statuses', STATUSES)}

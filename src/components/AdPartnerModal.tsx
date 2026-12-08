@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  DollarSign, 
+import {
+  DollarSign,
   TrendingUp, 
   Smartphone, 
   Users, 
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AdSlotKey } from '../types';
 import { insertAdBooking } from '../lib/supabase/queries';
+import { ModalShell } from './ModalShell';
 
 interface AdPartnerModalProps {
   isOpen: boolean;
@@ -52,7 +52,7 @@ function validate(form: FormState): FormErrors {
 }
 
 const inputClass = (hasError: boolean) =>
-  `w-full px-3 py-2 rounded-lg border text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 transition-colors ${
+  `w-full px-3 py-2.5 sm:py-2 rounded-lg border text-base sm:text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-1 transition-colors ${
     hasError ? 'border-red-500 focus:ring-red-500' : 'border-gray-200 focus:border-red-500 focus:ring-red-500'
   }`;
 
@@ -113,18 +113,13 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
   const estimatedClicks = Math.round(impressions * 0.024);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="relative bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-8 border border-gray-100">
-        {/* Close Button */}
-        <button
-          onClick={handleClose}
-          className="absolute top-4 right-4 p-1.5 rounded-full text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Modal Header */}
-        <div className="flex items-center gap-2 mb-1">
+    <ModalShell
+      isOpen={isOpen}
+      onClose={handleClose}
+      label="Advertise with iPulse24"
+      maxWidth="max-w-2xl"
+      header={
+        <div className="flex items-center gap-2">
           <span className="p-1 rounded bg-emerald-100 text-emerald-700">
             <DollarSign className="w-4 h-4" />
           </span>
@@ -132,7 +127,9 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
             Monetization & Media Kit 2026
           </span>
         </div>
-
+      }
+    >
+      <div className="p-5 sm:p-7">
         <h3 className="font-serif text-2xl font-black text-gray-900 leading-tight">
           Advertise with <span className="text-[#D90429]">iPulse24</span>
         </h3>
@@ -221,7 +218,7 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
             className="w-full h-1.5 bg-gray-700 accent-emerald-500 rounded cursor-pointer"
           />
 
-          <div className="flex items-center justify-between text-[11px] text-gray-400 pt-1 border-t border-gray-800">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between text-[11px] text-gray-400 pt-1 border-t border-gray-800">
             <span>Estimated Impressions: <strong className="text-white">{impressions.toLocaleString()}</strong></span>
             <span>Projected Clicks: <strong className="text-white">{estimatedClicks.toLocaleString()} (2.4% CTR)</strong></span>
           </div>
@@ -236,6 +233,13 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
               <p className="text-xs text-emerald-700 mt-0.5">
                 Thanks, {form.contactName.trim().split(' ')[0]}! Our ad team will review your request and get back to you at {form.contactEmail.trim()}.
               </p>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="mt-3 w-full sm:w-auto min-h-[44px] px-5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm"
+              >
+                Close
+              </button>
             </div>
           </div>
         ) : (
@@ -281,7 +285,7 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
             <button
               type="submit"
               disabled={submitState === 'submitting'}
-              className="w-full py-3 bg-[#D90429] hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-95"
+              className="w-full min-h-[44px] py-3 bg-[#D90429] hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded-xl text-sm sm:text-xs flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-95"
             >
               {submitState === 'submitting' ? (
                 <>
@@ -319,6 +323,6 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
         </div>
 
       </div>
-    </div>
+    </ModalShell>
   );
 };

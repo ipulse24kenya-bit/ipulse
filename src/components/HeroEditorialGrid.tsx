@@ -1,7 +1,44 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Clock, Share2, Bookmark, Flame, ArrowUpRight } from 'lucide-react';
 import { Article, Edition, AdUnit, AdSlotState, ArticlePlacement } from '../types';
 import { AdSlot } from './AdSlot';
+
+type HeroSlot = Exclude<ArticlePlacement, 'feed'>;
+const SLOT_CAPACITY: Record<HeroSlot, number> = { hero_main: 1, hero_left: 2, hero_sub: 3, hero_right: 3 };
+const SLOT_ORDER: HeroSlot[] = ['hero_main', 'hero_left', 'hero_sub', 'hero_right'];
+
+/**
+ * Assigns articles to hero slots: explicit placements first (newest first, never reused).
+ * The lead slot always falls back to the newest story so the grid never has a hole there.
+ * With `autoFill`, any slot still short is topped up from the remaining stories (newest first,
+ * no duplicates) so an edition with few explicit placements still renders every column.
+ */
+function fillHeroSlots(articles: Article[], autoFill: boolean): Record<HeroSlot, Article[]> {
+  const used = new Set<string>();
+  const out: Record<HeroSlot, Article[]> = { hero_main: [], hero_left: [], hero_sub: [], hero_right: [] };
+  const take = (slot: HeroSlot, a: Article) => {
+    out[slot].push(a);
+    used.add(a.id);
+  };
+
+  const main = articles.find((a) => a.placement === 'hero_main') ?? articles[0];
+  if (main) take('hero_main', main);
+
+  for (const slot of SLOT_ORDER.slice(1)) {
+    for (const a of articles) {
+      if (out[slot].length >= SLOT_CAPACITY[slot]) break;
+      if (a.placement === slot && !used.has(a.id)) take(slot, a);
+    }
+  }
+
+  if (autoFill) {
+    const remaining = articles.filter((a) => !used.has(a.id));
+    for (const slot of SLOT_ORDER) {
+      while (out[slot].length < SLOT_CAPACITY[slot] && remaining.length) take(slot, remaining.shift()!);
+    }
+  }
+  return out;
+}
 
 interface HeroEditorialGridProps {
   currentEdition: Edition;
@@ -52,21 +89,13 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
   onOpenAdvertiseModal,
 }) => {
   const showSkeleton = isLoading && articles.length === 0;
-  const byPlacement = (placement: ArticlePlacement) => articles.filter(a => a.placement === placement);
-
-  // Center Hero Story: newest hero_main; if an edition has none, promote its newest story
-  // so the bento grid never renders a hole where the lead image belongs.
-  const heroStory: Article | undefined = byPlacement('hero_main')[0] ?? articles[0];
-  const notHero = (a: Article) => a.id !== heroStory?.id;
-
-  // Left Column Stories
-  const [leftStory1, leftStory2] = byPlacement('hero_left').filter(notHero).slice(0, 2);
-
-  // Center Sub-Features (3 Cards)
-  const subStories = byPlacement('hero_sub').filter(notHero).slice(0, 3);
-
-  // Right Column Stories
-  const [rightStory1, rightStory2, rightStory3] = byPlacement('hero_right').filter(notHero).slice(0, 3);
+  const isGlobal = currentEdition === 'international';
+  // Every edition: editor placements win; only slots left short are auto-filled from remaining stories.
+  const slots = useMemo(() => fillHeroSlots(articles, true), [articles]);
+  const heroStory: Article | undefined = slots.hero_main[0];
+  const [leftStory1, leftStory2] = slots.hero_left;
+  const subStories = slots.hero_sub;
+  const [rightStory1, rightStory2, rightStory3] = slots.hero_right;
 
   const isHighlighted = (edition: string) => {
     if (currentEdition === 'all') return true;
@@ -191,9 +220,9 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
         <div className="lg:col-span-3 order-2 lg:order-1 space-y-4 pt-2 lg:pt-0">
           <div className="flex items-center justify-between pb-1 border-b-2 border-red-600">
             <h2 className="text-xs font-black uppercase tracking-wider text-gray-900 flex items-center gap-1.5">
-              <span>🇰🇪</span> Kenya Focus
+              <span>{isGlobal ? '🌐' : '🇰🇪'}</span> {isGlobal ? 'Global Focus' : 'Kenya Focus'}
             </h2>
-            <span className="text-[11px] font-semibold text-gray-500">Local Wire</span>
+            <span className="text-[11px] font-semibold text-gray-500">{isGlobal ? 'World Desk' : 'Local Wire'}</span>
           </div>
 
           {showSkeleton && [0, 1].map((i) => <CardSkeleton key={i} variant="card" />)}

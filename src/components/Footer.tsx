@@ -161,7 +161,7 @@ export const Footer: React.FC<FooterProps> = ({
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter your email..."
-                  className="bg-gray-850 border border-gray-700 text-white text-xs rounded-xl px-3 py-2 flex-1 focus:outline-none focus:border-red-500"
+                  className="bg-gray-850 border border-gray-700 text-white text-base sm:text-xs rounded-xl px-3 py-2 flex-1 min-w-0 focus:outline-none focus:border-red-500"
                 />
                 <button
                   type="submit"

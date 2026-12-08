@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useBodyScrollLock, useEscapeKey } from '../hooks/useBodyScrollLock';
 import { Loader2, Upload, X, AlertCircle, CheckCircle2, Trash2 } from 'lucide-react';
 import { uploadImage, type ImageBucket } from './storage';
 
@@ -110,7 +112,7 @@ export const statusTone = (status: string): keyof typeof BADGE_TONES =>
 /* ---------- Form fields ---------- */
 
 export const inputClass =
-  'w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 disabled:bg-gray-50 disabled:text-gray-500';
+  'w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-base sm:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 disabled:bg-gray-50 disabled:text-gray-500';
 
 export const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode; className?: string }> = ({
   label,
@@ -166,31 +168,33 @@ export const Drawer: React.FC<{ title: string; onClose: () => void; children: Re
   children,
   footer,
 }) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useBodyScrollLock(true);
+  useEscapeKey(true, onClose);
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs" onMouseDown={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[110] h-[100dvh] flex justify-end bg-black/60 backdrop-blur-xs" onMouseDown={onClose}>
       <div
-        className="w-full max-w-2xl h-full bg-gray-50 shadow-2xl flex flex-col"
+        className="w-full max-w-2xl h-[100dvh] bg-gray-50 shadow-2xl flex flex-col"
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 bg-gray-900 text-white">
-          <h3 className="font-serif text-lg font-bold">{title}</h3>
-          <button onClick={onClose} className="p-1 rounded-full hover:bg-white/10" aria-label="Close">
-            <X className="w-5 h-5" />
+        <div className="shrink-0 flex items-center justify-between pl-4 sm:pl-5 pr-1.5 py-1.5 bg-gray-900 text-white">
+          <h3 className="font-serif text-lg font-bold truncate">{title}</h3>
+          <button
+            onClick={onClose}
+            className="shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full hover:bg-white/10"
+            aria-label="Close modal"
+          >
+            <X className="w-6 h-6" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">{children}</div>
-        {footer && <div className="px-5 py-3 border-t border-gray-200 bg-white flex items-center justify-end gap-2">{footer}</div>}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">{children}</div>
+        {footer && <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-gray-200 bg-white flex flex-wrap items-center justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
