@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { HeroEditorialGrid } from './components/HeroEditorialGrid';
 import { MultimediaHub } from './components/MultimediaHub';
 import { LocalVsGlobalSection } from './components/LocalVsGlobalSection';
 import { BottomAudioPlayer } from './components/BottomAudioPlayer';
-import { ArticleReaderModal } from './components/ArticleReaderModal';
+import { ArticleReaderModal, type ReaderStatus } from './components/ArticleReaderModal';
 import { AdPartnerModal } from './components/AdPartnerModal';
 import { SearchModal } from './components/SearchModal';
 import { AdSlot } from './components/AdSlot';
@@ -18,7 +18,9 @@ import { useHomeData } from './hooks/useHomeData';
 import { useAccount } from './hooks/useAccount';
 import { useSavedArticles } from './hooks/useSavedArticles';
 import { CATEGORY_ALIASES } from './lib/categories';
-import { navigate } from './lib/router';
+import { getStoryDepth, matchStoryPath, navigate, storyPath, usePathname } from './lib/router';
+import { fetchArticleBySlug } from './lib/supabase/queries';
+import { useRelatedArticles } from './hooks/useRelatedArticles';
 // Styled placeholder copy for ad positions awaiting AdSense approval / a direct booking.
 import { SAMPLE_ADS } from './data/newsData';
 
@@ -91,8 +93,15 @@ export function App() {
   const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
   const [showAudioPlayer, setShowAudioPlayer] = useState<boolean>(false);
 
+  // Article reader — driven by the URL ('/story/:slug'); slugless offline stories open without a URL.
+  const storySlug = matchStoryPath(usePathname());
+  const [reader, setReader] = useState<{ status: ReaderStatus; article: Article | null }>({
+    status: 'closed',
+    article: null,
+  });
+  const activeArticle = reader.status === 'ready' ? reader.article : null;
+
   // Modals
-  const [activeArticle, setActiveArticle] = useState<Article | null>(null);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [advertiseModalOpen, setAdvertiseModalOpen] = useState<boolean>(false);
   const [signInOpen, setSignInOpen] = useState<boolean>(false);
@@ -113,16 +122,83 @@ export function App() {
   };
 
   // Handlers
-  const handleArticleClick = (article: Article) => {
-    setActiveArticle(article);
+  /** Every way of opening a story (cards, search, saved, ticker, related) goes through here. */
+  const handleArticleClick = useCallback((article: Article) => {
+    setReader({ status: 'ready', article });
+    if (article.slug) {
+      navigate(storyPath(article.slug), { scroll: false, state: { storyDepth: getStoryDepth() + 1 } });
+    }
+  }, []);
+
+  const closeReader = () => {
+    if (!storySlug) {
+      setReader({ status: 'closed', article: null }); // slugless offline story
+      return;
+    }
+    const depth = getStoryDepth();
+    if (depth > 0) {
+      // Pop every story opened this session, back to the page the reader was opened from.
+      window.history.go(-depth);
+    } else {
+      // Landed directly on a shared link: there is no in-app page behind it.
+      setReader({ status: 'closed', article: null });
+      navigate('/', { replace: true, scroll: false });
+    }
   };
+
+  // Keep the reader in sync with the URL (direct links, Back / Forward).
+  const lookupRef = useRef<Article[]>([]);
+  const readerRef = useRef(reader);
+  // Latest values for the slug effect below (declared first, so it runs first).
+  useEffect(() => {
+    lookupRef.current = [...loadedArticles, ...saved.items.map((s) => s.article)];
+    readerRef.current = reader;
+  });
+  useEffect(() => {
+    const current = readerRef.current;
+    if (!storySlug) {
+      // Back to a non-story URL: close, unless a slugless offline story is open (it never had a URL).
+      const isSluglessOpen = current.status === 'ready' && !current.article?.slug;
+      if (current.status !== 'closed' && !isSluglessOpen) setReader({ status: 'closed', article: null });
+      return;
+    }
+    if (current.status === 'ready' && current.article?.slug === storySlug) return;
+
+    const known = lookupRef.current.find((a) => a.slug === storySlug);
+    if (known) {
+      setReader({ status: 'ready', article: known });
+      return;
+    }
+
+    let cancelled = false;
+    setReader({ status: 'loading', article: null });
+    fetchArticleBySlug(storySlug)
+      .then((found) => {
+        if (!cancelled) setReader(found ? { status: 'ready', article: found } : { status: 'not_found', article: null });
+      })
+      .catch((err) => {
+        console.error('[iPulse24] Could not load story', err);
+        if (!cancelled) setReader({ status: 'not_found', article: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storySlug]);
+
+  // Tab title follows the open story.
+  const baseTitle = useRef(document.title);
+  useEffect(() => {
+    document.title = activeArticle ? `${activeArticle.title} | iPulse24` : baseTitle.current;
+  }, [activeArticle]);
+
+  const related = useRelatedArticles(activeArticle, currentEdition);
 
   const handleHeadlineSearch = (headline: string) => {
     const found =
       loadedArticles.find(a => a.title === headline) ??
       loadedArticles.find(a => a.title.toLowerCase().includes(headline.toLowerCase().slice(0, 15)));
     if (found) {
-      setActiveArticle(found);
+      handleArticleClick(found);
     } else {
       setSearchOpen(true);
     }
@@ -256,9 +332,12 @@ export function App() {
 
       {/* 7. ARTICLE READER DRAWER / MODAL */}
       <ArticleReaderModal
-        article={activeArticle}
-        onClose={() => setActiveArticle(null)}
-        onSelectRelated={(art) => setActiveArticle(art)}
+        status={reader.status}
+        article={reader.article}
+        onClose={closeReader}
+        onSelectRelated={handleArticleClick}
+        relatedArticles={related.items}
+        relatedLoading={related.isLoading}
         isSaved={activeArticle ? saved.isSaved(activeArticle.id) : false}
         onToggleSave={handleToggleSave}
       />
@@ -278,7 +357,7 @@ export function App() {
         saved={saved}
         onOpenArticle={(art) => {
           setSavedOpen(false);
-          setActiveArticle(art);
+          handleArticleClick(art);
         }}
       />
 

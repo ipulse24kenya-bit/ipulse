@@ -1,34 +1,113 @@
-import React, { useState } from 'react';
-import { Clock, Bookmark, BookmarkCheck, Check, Copy, ThumbsUp, Type } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Clock, Bookmark, BookmarkCheck, ThumbsUp, Type, ArrowLeft, SearchX } from 'lucide-react';
 import { Article } from '../types';
 import { ModalShell } from './ModalShell';
+import { StoryShareBar } from './StoryShareBar';
+
+export type ReaderStatus = 'closed' | 'loading' | 'ready' | 'not_found';
 
 interface ArticleReaderModalProps {
+  status: ReaderStatus;
   article: Article | null;
   onClose: () => void;
   onSelectRelated: (article: Article) => void;
+  /** Related stories for the open article. */
+  relatedArticles?: Article[];
+  relatedLoading?: boolean;
   /** Bookmark state for this article. */
   isSaved?: boolean;
   /** Save / unsave when signed in; prompts sign-in when signed out. */
   onToggleSave?: (article: Article) => void;
 }
 
+const SaveButton: React.FC<{ article: Article; isSaved: boolean; onToggleSave: (a: Article) => void }> = ({
+  article,
+  isSaved,
+  onToggleSave,
+}) => (
+  <button
+    type="button"
+    onClick={() => onToggleSave(article)}
+    aria-pressed={isSaved}
+    className={`min-h-[40px] px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors ${
+      isSaved ? 'bg-red-50 text-[#D90429] border border-red-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+    }`}
+  >
+    {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+    <span>{isSaved ? 'Saved' : 'Save'}</span>
+  </button>
+);
+
+/** Mid-article "Read Also" callout. */
+const ReadAlsoCard: React.FC<{ article: Article; onSelect: (a: Article) => void }> = ({ article, onSelect }) => (
+  <button
+    type="button"
+    onClick={() => onSelect(article)}
+    className="w-full text-left flex items-center gap-3 sm:gap-4 p-3 rounded-xl border-l-4 border-[#D90429] bg-gray-50 hover:bg-gray-100 transition-colors"
+  >
+    <img
+      src={article.imageUrl}
+      alt=""
+      loading="lazy"
+      className="w-20 h-16 sm:w-28 sm:h-20 rounded-lg object-cover shrink-0 bg-gray-200"
+    />
+    <div className="min-w-0">
+      <div className="text-[10px] font-black uppercase tracking-wider text-[#D90429] mb-1">Read Also</div>
+      <div className="font-serif font-bold text-sm sm:text-base text-gray-900 leading-snug line-clamp-2">
+        {article.title}
+      </div>
+    </div>
+  </button>
+);
+
+const RelatedCard: React.FC<{ article: Article; onSelect: (a: Article) => void }> = ({ article, onSelect }) => (
+  <button
+    type="button"
+    onClick={() => onSelect(article)}
+    className="group text-left flex flex-col rounded-xl overflow-hidden border border-gray-100 bg-white hover:shadow-md transition-shadow"
+  >
+    <div className="aspect-[16/10] w-full bg-gray-100 overflow-hidden">
+      <img
+        src={article.imageUrl}
+        alt=""
+        loading="lazy"
+        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+      />
+    </div>
+    <div className="p-3 flex flex-col gap-1.5 flex-1">
+      <span className="self-start bg-[#D90429] text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">
+        {article.category}
+      </span>
+      <h4 className="font-serif font-bold text-sm text-gray-900 leading-snug line-clamp-3 group-hover:text-[#D90429]">
+        {article.title}
+      </h4>
+      <span className="mt-auto text-[11px] text-gray-500 flex items-center gap-1">
+        <Clock className="w-3 h-3" />
+        {article.readTime || '3 min read'}
+      </span>
+    </div>
+  </button>
+);
+
 export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
+  status,
   article,
   onClose,
+  onSelectRelated,
+  relatedArticles = [],
+  relatedLoading = false,
   isSaved = false,
   onToggleSave,
 }) => {
   const [fontSize, setFontSize] = useState<'normal' | 'large'>('normal');
-  const [copied, setCopied] = useState(false);
   const [likes, setLikes] = useState(148);
   const [hasLiked, setHasLiked] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  // New story (e.g. a related story was clicked): jump back to the top of the reader.
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [article?.id, status]);
 
   const handleLike = () => {
     if (!hasLiked) {
@@ -40,6 +119,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     }
   };
 
+  const isOpen = status !== 'closed';
+  const showArticle = status === 'ready' && article;
+
   const paragraphs = article
     ? article.content || [
         article.excerpt,
@@ -49,14 +131,21 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       ]
     : [];
 
+  // "Read Also" after the 2nd paragraph (only when there is text after it); the bottom grid shows the rest.
+  const readAlso = paragraphs.length >= 3 ? relatedArticles[0] : undefined;
+  const bottomRelated = readAlso ? relatedArticles.slice(1) : relatedArticles;
+  const sameCategory = article && relatedArticles.length > 0 && relatedArticles.every((a) => a.category === article.category);
+  const relatedHeading = sameCategory ? `More in ${article!.category}` : 'Related Stories';
+
   return (
     <ModalShell
-      isOpen={Boolean(article)}
+      isOpen={isOpen}
       onClose={onClose}
-      label={article?.title ?? 'Article'}
+      label={showArticle ? article.title : status === 'not_found' ? 'Story not found' : 'Loading story'}
       maxWidth="max-w-3xl"
+      bodyRef={bodyRef}
       header={
-        article && (
+        showArticle ? (
           <div className="flex items-center justify-between gap-2 py-1">
             <div className="flex items-center gap-2 min-w-0">
               <span className="bg-[#D90429] text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase shrink-0">
@@ -67,19 +156,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-              {onToggleSave && (
-                <button
-                  type="button"
-                  onClick={() => onToggleSave(article)}
-                  aria-pressed={isSaved}
-                  className={`min-h-[40px] px-3 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors ${
-                    isSaved ? 'bg-red-50 text-[#D90429] border border-red-200' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
-                  }`}
-                >
-                  {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-                  <span>{isSaved ? 'Saved' : 'Save'}</span>
-                </button>
-              )}
+              {onToggleSave && <SaveButton article={article} isSaved={isSaved} onToggleSave={onToggleSave} />}
 
               {/* Font size toggle */}
               <button
@@ -93,10 +170,46 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               </button>
             </div>
           </div>
+        ) : (
+          <div className="py-3 text-xs font-bold uppercase tracking-wider text-gray-400">iPulse24</div>
         )
       }
     >
-      {article && (
+      {status === 'loading' && (
+        <div className="p-4 sm:p-8 space-y-5 animate-pulse" aria-busy="true">
+          <div className="h-8 bg-gray-200 rounded w-11/12" />
+          <div className="h-8 bg-gray-200 rounded w-2/3" />
+          <div className="h-4 bg-gray-100 rounded w-1/3" />
+          <div className="aspect-[16/10] w-full rounded-xl bg-gray-100" />
+          <div className="space-y-3">
+            <div className="h-4 bg-gray-100 rounded" />
+            <div className="h-4 bg-gray-100 rounded" />
+            <div className="h-4 bg-gray-100 rounded w-5/6" />
+          </div>
+        </div>
+      )}
+
+      {status === 'not_found' && (
+        <div className="p-8 sm:p-12 flex flex-col items-center text-center gap-4">
+          <div className="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center">
+            <SearchX className="w-7 h-7 text-[#D90429]" />
+          </div>
+          <h1 className="font-serif font-black text-2xl sm:text-3xl text-gray-900">Story not found</h1>
+          <p className="text-sm sm:text-base text-gray-600 max-w-md">
+            This story may have been moved, unpublished, or the link is incorrect.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-5 rounded-full bg-[#D90429] hover:bg-red-700 text-white text-sm font-bold inline-flex items-center gap-2 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to iPulse24
+          </button>
+        </div>
+      )}
+
+      {showArticle && (
         <div className="p-4 sm:p-8 space-y-6">
           {/* Headline */}
           <h1 className="font-serif font-black text-2xl sm:text-3xl lg:text-4xl text-gray-900 leading-tight">
@@ -114,25 +227,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               </span>
             </div>
 
-            {/* Quick Share Buttons (Essential for mobile Instagram / WhatsApp traffic) */}
-            <div className="flex items-center gap-2">
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(article.title + ' - Read on iPulse24: ' + window.location.href)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 bg-[#25D366] text-white rounded-full font-bold text-[11px] flex items-center gap-1 hover:opacity-90"
-              >
-                <span>WhatsApp</span>
-              </a>
-
-              <button
-                onClick={handleCopy}
-                className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full font-semibold text-[11px] flex items-center gap-1 transition-colors"
-              >
-                {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                <span>{copied ? 'Copied' : 'Share'}</span>
-              </button>
-            </div>
+            <StoryShareBar article={article} />
           </div>
 
           {/* Featured Image */}
@@ -153,11 +248,44 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             </p>
 
             {paragraphs.map((p, i) => (
-              <p key={i} className="text-gray-700 leading-relaxed">
-                {p}
-              </p>
+              <React.Fragment key={i}>
+                <p className="text-gray-700 leading-relaxed">{p}</p>
+                {i === 1 && readAlso && <ReadAlsoCard article={readAlso} onSelect={onSelectRelated} />}
+              </React.Fragment>
             ))}
           </div>
+
+          {/* Share again after reading, alongside Save */}
+          <div className="pt-5 border-t border-gray-100 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Share this story</div>
+            <StoryShareBar
+              article={article}
+              trailing={onToggleSave && <SaveButton article={article} isSaved={isSaved} onToggleSave={onToggleSave} />}
+            />
+          </div>
+
+          {/* Related stories */}
+          {(relatedLoading || bottomRelated.length > 0) && (
+            <section className="pt-5 border-t border-gray-100" aria-label={relatedHeading}>
+              <h3 className="font-serif font-black text-lg sm:text-xl text-gray-900 mb-3 flex items-center gap-2">
+                <span className="w-1 h-5 bg-[#D90429] rounded-full" />
+                {relatedLoading ? 'Related Stories' : relatedHeading}
+              </h3>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {relatedLoading
+                  ? Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i} className="rounded-xl border border-gray-100 overflow-hidden animate-pulse">
+                        <div className="aspect-[16/10] bg-gray-100" />
+                        <div className="p-3 space-y-2">
+                          <div className="h-3 bg-gray-100 rounded w-1/3" />
+                          <div className="h-4 bg-gray-100 rounded" />
+                        </div>
+                      </div>
+                    ))
+                  : bottomRelated.map((a) => <RelatedCard key={a.id} article={a} onSelect={onSelectRelated} />)}
+              </div>
+            </section>
+          )}
 
           {/* Reader engagement reactions */}
           <div className="pt-6 border-t border-gray-100 flex flex-wrap gap-3 items-center justify-between">

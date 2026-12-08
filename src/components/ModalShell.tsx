@@ -23,6 +23,8 @@ interface ModalShellProps {
   headerClassName?: string;
   /** Extra classes for the scrollable body. */
   bodyClassName?: string;
+  /** Ref to the scrollable body (e.g. to reset scroll position). */
+  bodyRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
@@ -42,6 +44,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   panelClassName = '',
   headerClassName = '',
   bodyClassName = '',
+  bodyRef,
 }) => {
   useBodyScrollLock(isOpen);
   useEscapeKey(isOpen, onClose);
@@ -74,7 +77,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           </button>
         </div>
 
-        <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${bodyClassName}`}>{children}</div>
+        <div ref={bodyRef} className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${bodyClassName}`}>{children}</div>
 
         {footer && <div className="shrink-0 border-t border-gray-100 bg-white">{footer}</div>}
       </div>
