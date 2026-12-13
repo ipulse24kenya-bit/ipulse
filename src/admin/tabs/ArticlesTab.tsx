@@ -1,15 +1,26 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, Pencil, Eye, EyeOff, Flame, Zap } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, Search, Pencil, Eye, EyeOff, Flame, Zap, AlertTriangle, Wrench } from 'lucide-react';
 import { getSupabase } from '../../lib/supabase/client';
-import type { Tables, TablesInsert } from '../../lib/supabase/database.types';
+import type { TablesInsert } from '../../lib/supabase/database.types';
+import {
+  demoteSlotDuplicates,
+  EXCLUSIVE_SLOT_META,
+  fetchLiveFrontPageArticles,
+  findSlotConflicts,
+  isExclusiveHeroSlot,
+  resolveFrontPageSlots,
+  saveArticleWithExclusivity,
+  updateArticleStatusWithExclusivity,
+  type ArticleRow,
+  type ExclusiveHeroSlot,
+  type FrontPageEdition,
+} from '../../lib/supabase/adminQueries';
 import { NAV_CATEGORIES } from '../../lib/categories';
 import { slugify } from '../../lib/slug';
 import {
-  Alert, Badge, Button, Card, ConfirmDeleteButton, Drawer, Field, ImageField, SectionHeader, Toggle,
+  Alert, Badge, Button, Card, ConfirmDeleteButton, Drawer, Field, ImageField, SectionHeader, Toast, Toggle,
   errorMessage, formatDateTime, inputClass, statusTone,
 } from '../ui';
-
-type ArticleRow = Tables<'articles'>;
 
 const STATUSES = ['draft', 'published', 'archived'] as const;
 const EDITIONS = ['kenya', 'international', 'both'] as const;
@@ -31,12 +42,53 @@ interface Filters {
 }
 const EMPTY_FILTERS: Filters = { q: '', status: '', edition: '', category: '', placement: '' };
 
+const PLACEMENT_SHORT_LABEL: Record<string, string> = {
+  hero_main: EXCLUSIVE_SLOT_META.hero_main.label,
+  hero_left: EXCLUSIVE_SLOT_META.hero_left.label,
+  hero_sub: 'Hero Sub',
+  hero_right: EXCLUSIVE_SLOT_META.hero_right.label,
+  feed: 'Feed',
+};
+
+function formatSaveToast(article: ArticleRow, demoted: ArticleRow[]): string {
+  if (article.status === 'published') {
+    const slotName = PLACEMENT_SHORT_LABEL[article.placement] ?? article.placement;
+    if (demoted.length === 1) {
+      return `"${article.title}" is now live in ${slotName}. "${demoted[0].title}" was moved to Hero Sub.`;
+    }
+    if (demoted.length > 1) {
+      return `"${article.title}" is now live in ${slotName}. Moved "${demoted[0].title}" and ${demoted.length - 1} other ${demoted.length - 1 === 1 ? 'story' : 'stories'} to Hero Sub.`;
+    }
+    return `"${article.title}" is now live in ${slotName}.`;
+  }
+  if (article.status === 'draft') {
+    return `Saved draft "${article.title}". Live front page unchanged.`;
+  }
+  return `Archived "${article.title}".`;
+}
+
 export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
   const [rows, setRows] = useState<ArticleRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [frontPageRows, setFrontPageRows] = useState<ArticleRow[]>([]);
+  const [frontPageLoading, setFrontPageLoading] = useState(true);
+  const [frontPageEdition, setFrontPageEdition] = useState<FrontPageEdition>('kenya');
+  const [fixingSlot, setFixingSlot] = useState<ExclusiveHeroSlot | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [editing, setEditing] = useState<ArticleRow | 'new' | null>(null);
+
+  const loadFrontPage = useCallback(async () => {
+    setFrontPageLoading(true);
+    try {
+      setFrontPageRows(await fetchLiveFrontPageArticles());
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setFrontPageLoading(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,23 +111,69 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
     }
   }, [filters]);
 
+  const refreshAll = useCallback(() => {
+    load();
+    loadFrontPage();
+  }, [load, loadFrontPage]);
+
+  useEffect(() => {
+    loadFrontPage();
+  }, [loadFrontPage]);
+
   useEffect(() => {
     const t = window.setTimeout(load, filters.q ? 300 : 0);
     return () => window.clearTimeout(t);
   }, [load, filters.q]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 6500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const liveSlots = useMemo(
+    () => resolveFrontPageSlots(frontPageRows, frontPageEdition),
+    [frontPageRows, frontPageEdition]
+  );
+
   const setStatus = async (row: ArticleRow, status: ArticleRow['status']) => {
-    const patch: Partial<ArticleRow> = { status };
-    if (status === 'published' && !row.published_at) patch.published_at = new Date().toISOString();
-    const { error: err } = await getSupabase().from('articles').update(patch).eq('id', row.id);
-    if (err) return setError(errorMessage(err));
-    load();
+    setError('');
+    try {
+      const { article, demoted } = await updateArticleStatusWithExclusivity(row, status);
+      refreshAll();
+      setToast(
+        status === 'published'
+          ? formatSaveToast(article, demoted)
+          : `Unpublished "${article.title}" (moved to draft).`
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const fixDuplicates = async (slot: ExclusiveHeroSlot) => {
+    setError('');
+    setFixingSlot(slot);
+    try {
+      const { kept, demoted } = await demoteSlotDuplicates(slot, frontPageEdition);
+      refreshAll();
+      if (demoted.length > 0 && kept) {
+        const slotName = EXCLUSIVE_SLOT_META[slot].label;
+        setToast(
+          `Cleaned up ${slotName}: kept "${kept.title}" and moved ${demoted.length} duplicate ${demoted.length === 1 ? 'story' : 'stories'} to Hero Sub.`
+        );
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setFixingSlot(null);
+    }
   };
 
   const remove = async (row: ArticleRow) => {
     const { error: err } = await getSupabase().from('articles').delete().eq('id', row.id);
     if (err) return setError(errorMessage(err));
-    load();
+    refreshAll();
   };
 
   const filterSelect = (key: keyof Filters, label: string, options: readonly string[], format = (v: string) => v) => (
@@ -103,6 +201,129 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
           </Button>
         }
       />
+
+      {/* Live Front Page Strip */}
+      <Card className="p-3 sm:p-4 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-gray-100">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#D90429]" aria-hidden="true" />
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">Live Front Page</h3>
+            <span className="text-[11px] text-gray-400 hidden sm:inline">
+              Exclusive hero slots — publishing replaces the active story and moves it to Hero Sub
+            </span>
+          </div>
+
+          <div className="inline-flex items-center p-0.5 bg-gray-100 border border-gray-200 rounded-full text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setFrontPageEdition('kenya')}
+              className={`px-2.5 py-1 rounded-full transition-colors ${
+                frontPageEdition === 'kenya' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              Kenya
+            </button>
+            <button
+              type="button"
+              onClick={() => setFrontPageEdition('international')}
+              className={`px-2.5 py-1 rounded-full transition-colors ${
+                frontPageEdition === 'international'
+                  ? 'bg-white text-gray-900 shadow-xs'
+                  : 'text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              International
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {liveSlots.map((slot) => (
+            <div
+              key={slot.slot}
+              className={`rounded-lg border p-2.5 flex flex-col justify-between gap-2 ${
+                slot.duplicates.length > 0
+                  ? 'border-amber-300 bg-amber-50/40'
+                  : 'border-gray-200 bg-gray-50/60'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-gray-900">{slot.label}</span>
+                  <span className="text-[11px] text-gray-400 ml-1.5">{slot.subtitle}</span>
+                </div>
+                {slot.duplicates.length > 0 ? (
+                  <Badge tone="amber">
+                    <AlertTriangle className="w-2.5 h-2.5 mr-0.5" />
+                    {slot.pinnedCount} in slot
+                  </Badge>
+                ) : slot.isAutoFilled ? (
+                  <Badge tone="amber">Auto-fill</Badge>
+                ) : slot.article ? (
+                  <Badge tone="green">Pinned</Badge>
+                ) : (
+                  <Badge tone="gray">Empty</Badge>
+                )}
+              </div>
+
+              {frontPageLoading && frontPageRows.length === 0 ? (
+                <div className="h-12 rounded bg-gray-200/70 animate-pulse" />
+              ) : slot.article ? (
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-16 h-11 flex-shrink-0 rounded overflow-hidden bg-gray-200">
+                    {slot.article.cover_image_url && (
+                      <img
+                        src={slot.article.cover_image_url}
+                        alt=""
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-serif font-bold text-xs text-gray-900 leading-snug line-clamp-2">
+                      {slot.article.title}
+                    </p>
+                    {slot.isAutoFilled && (
+                      <p className="text-[10px] text-amber-700 font-medium mt-0.5">
+                        Auto-filling — no story pinned here
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="shrink-0"
+                    onClick={() => setEditing(slot.article!)}
+                  >
+                    <Pencil className="w-3 h-3" /> Edit
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-[11px] text-gray-400 py-2">No published story available for this edition.</p>
+              )}
+
+              {slot.duplicates.length > 0 && (
+                <div className="pt-2 border-t border-amber-200/80 flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-amber-900 truncate">
+                    Duplicate: <span className="font-semibold">"{slot.duplicates[0].title}"</span>
+                    {slot.duplicates.length > 1 ? ` +${slot.duplicates.length - 1}` : ''}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="shrink-0 !bg-amber-100 hover:!bg-amber-200 !text-amber-950"
+                    loading={fixingSlot === slot.slot}
+                    onClick={() => fixDuplicates(slot.slot)}
+                  >
+                    <Wrench className="w-3 h-3" /> Fix duplicates
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <Card className="p-3 mb-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
@@ -170,14 +391,18 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
       {editing && (
         <ArticleEditor
           article={editing === 'new' ? null : editing}
+          publishedRows={frontPageRows}
           userId={userId}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={({ article, demoted }) => {
             setEditing(null);
-            load();
+            refreshAll();
+            setToast(formatSaveToast(article, demoted));
           }}
         />
       )}
+
+      {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
     </div>
   );
 };
@@ -224,10 +449,11 @@ const estimateReadTime = (text: string) => {
 
 const ArticleEditor: React.FC<{
   article: ArticleRow | null;
+  publishedRows: ArticleRow[];
   userId: string;
   onClose: () => void;
-  onSaved: () => void;
-}> = ({ article, userId, onClose, onSaved }) => {
+  onSaved: (result: { article: ArticleRow; demoted: ArticleRow[] }) => void;
+}> = ({ article, publishedRows, userId, onClose, onSaved }) => {
   const [form, setForm] = useState<ArticleForm>(() => toForm(article));
   const [slugTouched, setSlugTouched] = useState(Boolean(article));
   const [saving, setSaving] = useState(false);
@@ -238,6 +464,16 @@ const ArticleEditor: React.FC<{
   const categoryOptions: string[] = NAV_CATEGORIES.includes(form.category as (typeof NAV_CATEGORIES)[number])
     ? [...NAV_CATEGORIES]
     : [...NAV_CATEGORIES, form.category]; // keep legacy values (e.g. "Counties") selectable
+
+  const slotConflicts = useMemo(
+    () =>
+      findSlotConflicts(publishedRows, {
+        placement: form.placement,
+        edition: form.edition,
+        excludeId: article?.id ?? null,
+      }),
+    [publishedRows, form.placement, form.edition, article?.id]
+  );
 
   const save = async (statusOverride?: string) => {
     setError('');
@@ -266,12 +502,12 @@ const ArticleEditor: React.FC<{
 
     setSaving(true);
     try {
-      const supabase = getSupabase();
-      const { error: err } = article
-        ? await supabase.from('articles').update(payload).eq('id', article.id)
-        : await supabase.from('articles').insert({ ...payload, author_id: userId });
-      if (err) throw err;
-      onSaved();
+      const result = await saveArticleWithExclusivity({
+        articleId: article?.id ?? null,
+        userId,
+        payload,
+      });
+      onSaved(result);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -354,6 +590,32 @@ const ArticleEditor: React.FC<{
           </select>
         </Field>
       </div>
+
+      {isExclusiveHeroSlot(form.placement) && slotConflicts.length > 0 && form.status === 'published' && (
+        <Alert tone="warning">
+          {slotConflicts.length === 1 ? (
+            <>
+              Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> and move it to{' '}
+              <strong>Hero Sub</strong>.
+            </>
+          ) : (
+            <>
+              Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> (and{' '}
+              {slotConflicts.length - 1} other duplicate {slotConflicts.length - 1 === 1 ? 'story' : 'stories'}) and
+              move them to <strong>Hero Sub</strong>.
+            </>
+          )}
+        </Alert>
+      )}
+
+      {isExclusiveHeroSlot(form.placement) && slotConflicts.length > 0 && form.status !== 'published' && (
+        <Alert tone="info">
+          Saving as {form.status} won’t change the live front page. Publishing here will replace{' '}
+          <strong>"{slotConflicts[0].title}"</strong>
+          {slotConflicts.length > 1 ? ` (+${slotConflicts.length - 1} more)` : ''} and move{' '}
+          {slotConflicts.length > 1 ? 'them' : 'it'} to <strong>Hero Sub</strong>.
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Field label="Author name">

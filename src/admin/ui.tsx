@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock, useEscapeKey } from '../hooks/useBodyScrollLock';
-import { Loader2, Upload, X, AlertCircle, CheckCircle2, Trash2 } from 'lucide-react';
+import { Loader2, Upload, X, AlertCircle, AlertTriangle, CheckCircle2, Info, Trash2 } from 'lucide-react';
 import { uploadImage, type ImageBucket } from './storage';
 
 /* ---------- Layout ---------- */
@@ -148,17 +148,54 @@ export const Toggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void
   </label>
 );
 
-export const Alert: React.FC<{ tone: 'error' | 'success'; children: React.ReactNode }> = ({ tone, children }) => (
-  <div
-    role={tone === 'error' ? 'alert' : 'status'}
-    className={`flex items-start gap-2 p-2.5 rounded-lg border text-xs ${
-      tone === 'error' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-    }`}
-  >
-    {tone === 'error' ? <AlertCircle className="w-4 h-4 flex-shrink-0" /> : <CheckCircle2 className="w-4 h-4 flex-shrink-0" />}
-    <span>{children}</span>
-  </div>
-);
+const ALERT_STYLES = {
+  error: 'bg-red-50 border-red-200 text-red-700',
+  success: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+  warning: 'bg-amber-50 border-amber-200 text-amber-900',
+  info: 'bg-blue-50 border-blue-200 text-blue-800',
+} as const;
+
+export const Alert: React.FC<{ tone: keyof typeof ALERT_STYLES; children: React.ReactNode }> = ({ tone, children }) => {
+  const Icon =
+    tone === 'error'
+      ? AlertCircle
+      : tone === 'warning'
+        ? AlertTriangle
+        : tone === 'info'
+          ? Info
+          : CheckCircle2;
+
+  return (
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={`flex items-start gap-2 p-2.5 rounded-lg border text-xs ${ALERT_STYLES[tone]}`}
+    >
+      <Icon className="w-4 h-4 flex-shrink-0 mt-0.5" />
+      <span>{children}</span>
+    </div>
+  );
+};
+
+export const Toast: React.FC<{ message: string; onDismiss: () => void }> = ({ message, onDismiss }) =>
+  createPortal(
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-4 right-4 left-4 sm:left-auto z-[120] sm:max-w-md bg-gray-900 text-white border border-gray-800 rounded-xl shadow-2xl px-4 py-3 flex items-start gap-2.5 text-xs"
+    >
+      <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+      <p className="flex-1 leading-relaxed font-medium">{message}</p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss notification"
+        className="text-gray-400 hover:text-white p-0.5 rounded"
+      >
+        <X className="w-4 h-4" />
+      </button>
+    </div>,
+    document.body
+  );
 
 /* ---------- Drawer (editor panel) ---------- */
 

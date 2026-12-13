@@ -16,12 +16,13 @@ function editionsFor(edition: Edition): string[] | null {
   return null; // 'all'
 }
 
-/** Published articles for an edition, newest first. */
+/** Published articles for an edition, most recently updated/placed first. */
 export async function fetchHomeArticles(edition: Edition): Promise<Article[]> {
   let query = getSupabase()
     .from('articles')
     .select('*')
     .eq('status', 'published')
+    .order('updated_at', { ascending: false })
     .order('published_at', { ascending: false });
 
   const editions = editionsFor(edition);
