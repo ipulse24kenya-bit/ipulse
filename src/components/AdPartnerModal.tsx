@@ -44,7 +44,7 @@ function validate(form: FormState): FormErrors {
   if (form.businessName.trim().length < 2) errors.businessName = 'Enter your business name.';
   if (form.contactName.trim().length < 2) errors.contactName = 'Enter a contact name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.contactEmail.trim())) errors.contactEmail = 'Enter a valid email address.';
-  if (form.phone.trim() && !/^\+?[\d\s-]{7,20}$/.test(form.phone.trim())) errors.phone = 'Enter a valid phone number (e.g. +254 712 345 678).';
+  if (form.phone.trim() && !/^\+?[\d\s-]{7,20}$/.test(form.phone.trim())) errors.phone = 'Enter a valid phone number with country code.';
   const days = Number(form.durationDays);
   if (!Number.isInteger(days) || days < 1 || days > 365) errors.durationDays = 'Choose 1–365 days.';
   if (form.notes.length > 1000) errors.notes = 'Keep notes under 1,000 characters.';
@@ -302,7 +302,7 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
         {/* Action CTAs */}
         <div className="flex flex-col sm:flex-row gap-2.5">
           <a
-            href="https://wa.me/254700000000?text=Hello%20iPulse24%20Advertising%20Team%2C%20I%20am%20interested%20in%20booking%20a%20sponsored%20campaign"
+            href="https://wa.me/254700029360?text=Hello%20iPulse24%20Advertising%20Team%2C%20I%20am%20interested%20in%20booking%20a%20sponsored%20campaign"
             target="_blank"
             rel="noopener noreferrer"
             className="flex-1 py-3 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-95"

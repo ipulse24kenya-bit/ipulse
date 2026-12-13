@@ -18,6 +18,7 @@ import { Edition, Category } from '../types';
 import { NAV_CATEGORIES } from '../lib/categories';
 import type { Account } from '../hooks/useAccount';
 import { useBodyScrollLock, useEscapeKey } from '../hooks/useBodyScrollLock';
+import { SOCIAL_LINKS } from '../lib/trustPages';
 
 interface HeaderProps {
   /** Live trending headlines for the ticker (empty → ticker line stays blank). */
@@ -583,9 +584,23 @@ export const Header: React.FC<HeaderProps> = ({
                 <DollarSign className="w-4 h-4 text-emerald-400" />
                 <span>Advertise with iPulse24</span>
               </button>
-              <p className="text-[11px] text-center text-gray-500">
-                Follow @ipulse.24 on Instagram & TikTok
-              </p>
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-medium text-gray-500">
+                <a href={SOCIAL_LINKS.facebook} target="_blank" rel="noopener noreferrer" className="hover:text-[#D90429]">
+                  Facebook
+                </a>
+                <a href={SOCIAL_LINKS.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-[#D90429]">
+                  Instagram
+                </a>
+                <a href={SOCIAL_LINKS.tiktok} target="_blank" rel="noopener noreferrer" className="hover:text-[#D90429]">
+                  TikTok
+                </a>
+                <a href={SOCIAL_LINKS.x} target="_blank" rel="noopener noreferrer" className="hover:text-[#D90429]">
+                  X
+                </a>
+                <a href={SOCIAL_LINKS.youtube} target="_blank" rel="noopener noreferrer" className="hover:text-[#D90429]">
+                  YouTube
+                </a>
+              </div>
             </div>
           </div>
         </div>,

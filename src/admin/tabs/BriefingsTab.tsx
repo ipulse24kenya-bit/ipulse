@@ -11,6 +11,34 @@ type BriefingRow = Tables<'briefings'>;
 const STATUSES = ['draft', 'published', 'archived'] as const;
 const TYPE_LABEL: Record<string, string> = { daily_briefing: 'Daily Briefing', podcast: 'Podcast' };
 
+/**
+ * The site's persistent bottom player is a native <audio> element, so it needs the audio FILE itself.
+ * Podcast-host episode/embed pages (Spotify, RSS.com, Buzzsprout players…) are web pages, not audio,
+ * and would fail silently for readers. Returns a hint when a URL looks like one of those.
+ */
+function embedPageHint(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^www\./, '');
+  const path = u.pathname.toLowerCase();
+  if (/\.(mp3|m4a|aac|ogg|oga|opus|wav)$/.test(path)) return null;
+  // Spotify for Creators RSS enclosures stream through anchor.fm/s/<show>/podcast/play/… — real audio.
+  if (host === 'anchor.fm' && path.includes('/podcast/play/')) return null;
+  if (host.endsWith('spotify.com') || host === 'creators.spotify.com' || host === 'anchor.fm')
+    return 'This is a Spotify page, not an audio file. Paste the episode’s MP3 link from your show’s RSS feed (the <enclosure> URL) instead.';
+  if (host.endsWith('rss.com') && !host.startsWith('media.'))
+    return 'This is an RSS.com page. Use the episode’s MP3 link from the RSS feed (usually on media.rss.com).';
+  if (host.endsWith('buzzsprout.com') && (/\/(embed|player)/.test(path) || u.searchParams.has('player') || !path.endsWith('.mp3')))
+    return 'This looks like a Buzzsprout player link. Use the episode’s “.mp3” download link instead.';
+  if (host.endsWith('soundcloud.com') || host.endsWith('podcasts.apple.com') || host.endsWith('youtube.com') || host === 'youtu.be')
+    return 'This is a listening page, not an audio file. Paste a direct .mp3 / .m4a link (e.g. from your podcast RSS feed or a Cloudflare R2 bucket).';
+  return null;
+}
+
 export const BriefingsTab: React.FC = () => {
   const [rows, setRows] = useState<BriefingRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,6 +160,8 @@ const BriefingEditor: React.FC<{ briefing: BriefingRow | null; onClose: () => vo
     setError('');
     if (form.title.trim().length < 3) return setError('Add a title.');
     if (!/^https?:\/\/\S+$/i.test(form.audio_url.trim())) return setError('Add a valid audio URL (https://… .mp3 / .m4a).');
+    const embedHint = embedPageHint(form.audio_url.trim());
+    if (embedHint) return setError(embedHint);
     const status = statusOverride ?? form.status;
 
     const payload: TablesInsert<'briefings'> = {
@@ -180,10 +210,14 @@ const BriefingEditor: React.FC<{ briefing: BriefingRow | null; onClose: () => vo
       <Field label="Summary">
         <textarea value={form.summary} onChange={(e) => set('summary', e.target.value)} rows={3} className={inputClass} />
       </Field>
-      <Field label="Audio URL" hint="Direct link to the MP3/M4A file (e.g. from your podcast host).">
+      <Field label="Audio URL" hint="Direct link to the MP3/M4A file: a Cloudflare R2 / CDN URL, or the episode’s enclosure link from your podcast host’s RSS feed (Spotify for Creators, RSS.com, Buzzsprout). Embed/player pages won’t play.">
         <input type="url" value={form.audio_url} onChange={(e) => set('audio_url', e.target.value)} placeholder="https://…/episode.mp3" className={inputClass} />
       </Field>
-      {/^https?:\/\/\S+$/i.test(form.audio_url.trim()) && <audio src={form.audio_url.trim()} controls className="w-full h-8" />}
+      {/^https?:\/\/\S+$/i.test(form.audio_url.trim()) && (
+        embedPageHint(form.audio_url.trim())
+          ? <p className="text-xs font-medium text-amber-600">{embedPageHint(form.audio_url.trim())}</p>
+          : <audio src={form.audio_url.trim()} controls className="w-full h-8" />
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Type">
           <select value={form.briefing_type} onChange={(e) => set('briefing_type', e.target.value)} className={inputClass}>

@@ -5,6 +5,15 @@ import {
   ArrowUp,
   Check
 } from 'lucide-react';
+import { onLinkClick } from '../lib/router';
+import { BRAND, SOCIAL_LINKS } from '../lib/trustPages';
+
+// Real, crawlable links (AdSense reviewers look for these on every page).
+const FOOTER_LINKS = [
+  { to: '/about', label: 'About Us' },
+  { to: '/contact', label: 'Contact' },
+  { to: '/privacy-policy', label: 'Privacy & Cookie Policy' },
+] as const;
 
 interface FooterProps {
   onOpenAdvertiseModal: () => void;
@@ -52,18 +61,31 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
             
             <p className="text-gray-400 text-sm italic font-serif">
-              "At the heart of every story"
+              "{BRAND.tagline}"
             </p>
 
             <p className="text-gray-400 text-xs sm:text-sm leading-relaxed max-w-md">
-              Kenya's modern digital-first newsroom. Delivering fast, factual, and verified journalism across politics, counties, technology, business, culture, and sports.
+              {BRAND.aboutCopy}
             </p>
 
             {/* Social Icons (Linking to official handles) */}
             <div className="flex items-center gap-3 pt-2">
+              {/* Facebook */}
+              <a
+                href={SOCIAL_LINKS.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 rounded-full bg-gray-900 hover:bg-blue-600 flex items-center justify-center text-gray-300 hover:text-white transition-all p-2"
+                aria-label="Follow iPulse24 on Facebook"
+              >
+                <svg className="w-full h-full fill-current" viewBox="0 0 24 24">
+                  <path d="M9 8H6v4h3v12h5V12h3.642L18 8h-4V6.333C14 5.374 14.5 5 15.875 5H18V0h-3.808C10.59 0 9 1.584 9 4.615V8z"/>
+                </svg>
+              </a>
+
               {/* Instagram */}
               <a
-                href="https://www.instagram.com/ipulse.24"
+                href={SOCIAL_LINKS.instagram}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 rounded-full bg-gray-900 hover:bg-gradient-to-tr hover:from-amber-500 hover:to-purple-600 flex items-center justify-center text-gray-300 hover:text-white transition-all p-2"
@@ -76,7 +98,7 @@ export const Footer: React.FC<FooterProps> = ({
 
               {/* TikTok */}
               <a
-                href="https://www.tiktok.com/@ipulse.24"
+                href={SOCIAL_LINKS.tiktok}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 rounded-full bg-gray-900 hover:bg-black hover:ring-1 hover:ring-cyan-400 flex items-center justify-center text-gray-300 hover:text-white transition-all p-2"
@@ -89,7 +111,7 @@ export const Footer: React.FC<FooterProps> = ({
 
               {/* X / Twitter */}
               <a
-                href="https://x.com/iPulse24"
+                href={SOCIAL_LINKS.x}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 rounded-full bg-gray-900 hover:bg-black hover:ring-1 hover:ring-gray-600 flex items-center justify-center text-gray-300 hover:text-white transition-all p-2"
@@ -100,16 +122,16 @@ export const Footer: React.FC<FooterProps> = ({
                 </svg>
               </a>
 
-              {/* Facebook */}
+              {/* YouTube */}
               <a
-                href="https://facebook.com"
+                href={SOCIAL_LINKS.youtube}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-full bg-gray-900 hover:bg-blue-600 flex items-center justify-center text-gray-300 hover:text-white transition-all p-2"
-                aria-label="Follow iPulse24 on Facebook"
+                className="w-9 h-9 rounded-full bg-gray-900 hover:bg-red-600 flex items-center justify-center text-gray-300 hover:text-white transition-all p-2"
+                aria-label="Subscribe to iPulse24 on YouTube"
               >
                 <svg className="w-full h-full fill-current" viewBox="0 0 24 24">
-                  <path d="M9 8H6v4h3v12h5V12h3.642L18 8h-4V6.333C14 5.374 14.5 5 15.875 5H18V0h-3.808C10.59 0 9 1.584 9 4.615V8z"/>
+                  <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
                 </svg>
               </a>
             </div>
@@ -181,18 +203,19 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-4">
-          <p>© {new Date().getFullYear()} iPulse24 Media Group (ipulse24.com). All rights reserved.</p>
+        <div className="pt-6 flex flex-col lg:flex-row items-center justify-between text-xs text-gray-500 gap-4">
+          <p className="text-center lg:text-left">{BRAND.copyright}</p>
 
-          <div className="flex items-center gap-4 text-gray-400">
-            <a href="#" className="hover:text-white">Privacy Policy</a>
-            <span>•</span>
-            <a href="#" className="hover:text-white">Editorial Guidelines</a>
-            <span>•</span>
+          <nav aria-label="Company and legal" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-gray-400">
+            {FOOTER_LINKS.map(({ to, label }) => (
+              <a key={to} href={to} onClick={onLinkClick(to)} className="hover:text-white">
+                {label}
+              </a>
+            ))}
             <button onClick={scrollToTop} className="flex items-center gap-1 hover:text-white">
               Back to top <ArrowUp className="w-3.5 h-3.5" />
             </button>
-          </div>
+          </nav>
         </div>
 
       </div>

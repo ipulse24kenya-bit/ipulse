@@ -13,6 +13,15 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://ipulse24.com" />
 
+    <!--
+      Google AdSense verification + loader. Filled at build time by vite.config.ts (adsenseHead) from
+      VITE_ADSENSE_CLIENT_ID. With no real id set this stays an inert comment, so no requests fire.
+      Produces:
+        <meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX" />
+        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
+    -->
+    <!-- adsense:head -->
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

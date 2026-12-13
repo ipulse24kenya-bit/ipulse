@@ -12,19 +12,28 @@ import { Footer } from './components/Footer';
 import { CategoryFeed } from './components/CategoryFeed';
 import { SignInModal } from './components/SignInModal';
 import { SavedStoriesModal } from './components/SavedStoriesModal';
+import { TrustPage } from './components/TrustPages';
+import { PAGE_META } from './lib/trustPages';
 
 import { Edition, Category, Article, AudioItem } from './types';
 import { useHomeData } from './hooks/useHomeData';
 import { useAccount } from './hooks/useAccount';
 import { useSavedArticles } from './hooks/useSavedArticles';
 import { CATEGORY_ALIASES } from './lib/categories';
-import { getStoryDepth, matchStoryPath, navigate, storyPath, usePathname } from './lib/router';
+import { getStoryDepth, matchStaticPage, matchStoryPath, navigate, storyPath, usePathname } from './lib/router';
 import { fetchArticleBySlug } from './lib/supabase/queries';
 import { useRelatedArticles } from './hooks/useRelatedArticles';
 // Styled placeholder copy for ad positions awaiting AdSense approval / a direct booking.
 import { SAMPLE_ADS } from './data/newsData';
 
 export function App() {
+  const pathname = usePathname();
+  // '/about', '/contact', '/privacy-policy' render inside the normal header/footer shell.
+  const staticPage = matchStaticPage(pathname);
+  const leaveStaticPage = () => {
+    if (matchStaticPage(window.location.pathname)) navigate('/', { scroll: false });
+  };
+
   // Navigation & Edition state
   const [currentEdition, setCurrentEdition] = useState<Edition>('kenya');
   // 'All' = full front page; any other value shows that category's live feed.
@@ -34,6 +43,7 @@ export function App() {
 
   const handleSelectCategory = (cat: Category | string) => {
     const resolved = (CATEGORY_ALIASES[cat] ?? cat) as Category;
+    leaveStaticPage();
     setSelectedCategory(resolved);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -42,6 +52,7 @@ export function App() {
   // Edition switch (header pill or drawer): leave any category tab and return to the top of the front page.
   const handleSelectEdition = (edition: Edition) => {
     setCurrentEdition(edition);
+    leaveStaticPage();
     setSelectedCategory('All');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -94,7 +105,7 @@ export function App() {
   const [showAudioPlayer, setShowAudioPlayer] = useState<boolean>(false);
 
   // Article reader — driven by the URL ('/story/:slug'); slugless offline stories open without a URL.
-  const storySlug = matchStoryPath(usePathname());
+  const storySlug = matchStoryPath(pathname);
   const [reader, setReader] = useState<{ status: ReaderStatus; article: Article | null }>({
     status: 'closed',
     article: null,
@@ -185,11 +196,18 @@ export function App() {
     };
   }, [storySlug]);
 
-  // Tab title follows the open story.
+  // Tab title (and description) follow the open story or trust page.
   const baseTitle = useRef(document.title);
+  const baseDescription = useRef(document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '');
   useEffect(() => {
-    document.title = activeArticle ? `${activeArticle.title} | iPulse24` : baseTitle.current;
-  }, [activeArticle]);
+    const page = staticPage ? PAGE_META[staticPage] : null;
+    document.title = activeArticle
+      ? `${activeArticle.title} | iPulse24`
+      : page
+        ? `${page.title} | iPulse24`
+        : baseTitle.current;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', page?.description ?? baseDescription.current);
+  }, [activeArticle, staticPage]);
 
   const related = useRelatedArticles(activeArticle, currentEdition);
 
@@ -205,10 +223,15 @@ export function App() {
   };
 
   const handleScrollToWatch = () => {
-    const el = document.getElementById('watch-listen-hub');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+    const scroll = () => document.getElementById('watch-listen-hub')?.scrollIntoView({ behavior: 'smooth' });
+    if (staticPage || selectedCategory !== 'All') {
+      // The hub lives on the front page: go there first, then scroll once it has rendered.
+      leaveStaticPage();
+      setSelectedCategory('All');
+      window.setTimeout(scroll, 80);
+      return;
     }
+    scroll();
   };
 
   const handlePlayAudioTrack = (track: AudioItem) => {
@@ -255,7 +278,7 @@ export function App() {
       />
 
       {/* 2. TOP LEADERBOARD AD SLOT (Desktop 728x90, Mobile slim 320x50 capped) */}
-      {getAdSlot('top_banner') !== null && (
+      {!staticPage && getAdSlot('top_banner') !== null && (
       <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 pb-1 w-full">
         <AdSlot
           ad={SAMPLE_ADS.topLeaderboard}
@@ -268,7 +291,9 @@ export function App() {
 
       {/* 3. EDITORIAL HERO GRID (Exact 12-Column Layout from Reference Image) */}
       <main className="flex-1">
-        {selectedCategory !== 'All' ? (
+        {staticPage ? (
+          <TrustPage page={staticPage} onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)} />
+        ) : selectedCategory !== 'All' ? (
           <CategoryFeed
             category={selectedCategory}
             onArticleClick={handleArticleClick}

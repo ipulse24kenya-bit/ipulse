@@ -1,0 +1,11 @@
+# iPulse24 — https://ipulse24.com/robots.txt
+# The CMS is private: keep it out of search and ad crawlers.
+
+User-agent: *
+Allow: /
+Disallow: /admin
+
+# Google AdSense crawler: needs to read every public page to match ads to content.
+User-agent: Mediapartners-Google
+Allow: /
+Disallow: /admin

@@ -265,50 +265,7 @@ export const TICKER_HEADLINES = [
   "CBK licenses 29 digital credit providers"
 ];
 
-export const VIDEO_ITEMS: VideoItem[] = [
-  {
-    id: 'v-1',
-    title: "Inside Nairobi's Silicon Savannah: How Gen-Z Engineers Are Building Africa's Next Unicorns",
-    category: "Special Documentary",
-    duration: "12:45",
-    thumbnailUrl: "https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1000&q=80",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    views: "248K views",
-    isLive: true,
-    author: "iPulse24 Investigations"
-  },
-  {
-    id: 'v-2',
-    title: "Nairobi Expressway Expansion: Complete Route Tour & Commuter Impact Analysis",
-    category: "Infrastructure",
-    duration: "08:12",
-    thumbnailUrl: "https://images.unsplash.com/photo-1590486803833-1c5dc8ddd4c8?auto=format&fit=crop&w=600&q=80",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-    views: "189K views",
-    author: "Transport Desk"
-  },
-  {
-    id: 'v-3',
-    title: "Exclusive: Behind the Scenes with Kenya's AFCON Football Squad in Camp",
-    category: "Sports Pulse",
-    duration: "06:30",
-    thumbnailUrl: "https://images.unsplash.com/photo-1518091043644-c1d4457512c6?auto=format&fit=crop&w=600&q=80",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    views: "94K views",
-    author: "iPulse Sports"
-  },
-  {
-    id: 'v-reel-1',
-    title: "3 Street foods you MUST try in Old Town Mombasa! #Shorts",
-    category: "iPulse Reel (9:16)",
-    duration: "0:58",
-    thumbnailUrl: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-    views: "520K views",
-    isReel: true,
-    author: "@ipulse.24 TikTok"
-  }
-];
+export const VIDEO_ITEMS: VideoItem[] = [];
 
 export const AUDIO_TRACKS: AudioItem[] = [
   {

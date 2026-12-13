@@ -125,8 +125,8 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
           <div className="lg:col-span-8 bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 group relative">
             <div className="relative aspect-video w-full bg-black flex items-center justify-center">
               {!activeVideo ? (
-                <p className="text-xs text-gray-500">
-                  {isLoading ? '' : 'No videos published yet.'}
+                <p className="text-xs text-gray-400">
+                  {isLoading ? '' : 'Videos temporarily unavailable'}
                 </p>
               ) : isPlaying ? (
                 activeVideo.youtubeId ? (
@@ -140,16 +140,9 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
                     className="absolute inset-0 w-full h-full border-0"
                   />
                 ) : (
-                  /* Offline mock fallback only (no YouTube id) */
-                  <video
-                    key={activeVideo.id}
-                    src={activeVideo.videoUrl}
-                    poster={activeVideo.thumbnailUrl}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-contain"
-                  />
+                  <div className="absolute inset-0 flex items-center justify-center px-4 text-center">
+                    <p className="text-sm font-medium text-gray-300">Videos temporarily unavailable</p>
+                  </div>
                 )
               ) : (
                 <img
@@ -234,7 +227,11 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
             <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1 no-scrollbar">
               {!isLoading && filteredVideos.length === 0 && (
                 <p className="py-6 text-center text-xs text-gray-500">
-                  {activeTab === 'shorts' ? 'No shorts published yet.' : 'No videos published yet.'}
+                  {videos.length === 0
+                    ? 'Videos temporarily unavailable'
+                    : activeTab === 'shorts'
+                      ? 'No shorts published yet.'
+                      : 'No videos published yet.'}
                 </p>
               )}
               {filteredVideos.map((video) => {

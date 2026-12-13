@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/** Minimal History-API router: '/' (public site), '/story/:slug' (article reader) and '/admin' (CMS). */
+/** Minimal History-API router: '/' (public site), '/story/:slug' (article reader), '/about' · '/contact' · '/privacy-policy' (trust pages) and '/admin' (CMS). */
 
 const NAV_EVENT = 'ipulse:navigate';
 
@@ -56,4 +56,28 @@ export function matchStoryPath(pathname: string): string | null {
 export function getStoryDepth(): number {
   const depth = (window.history.state as { storyDepth?: unknown } | null)?.storyDepth;
   return typeof depth === 'number' && depth > 0 ? depth : 0;
+}
+
+/** Crawlable trust & legal pages (required for AdSense review). Served by the SPA on direct load via vercel.json. */
+export const STATIC_PAGES = {
+  '/about': 'about',
+  '/contact': 'contact',
+  '/privacy-policy': 'privacy',
+} as const;
+
+export type StaticPageId = (typeof STATIC_PAGES)[keyof typeof STATIC_PAGES];
+
+/** The static page for a pathname ('/about', '/about/' …), or null. */
+export function matchStaticPage(pathname: string): StaticPageId | null {
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return (STATIC_PAGES as Record<string, StaticPageId>)[clean.toLowerCase()] ?? null;
+}
+
+/** Click handler for a real <a href> link: in-app navigation for plain left clicks, native behaviour otherwise. */
+export function onLinkClick(to: string) {
+  return (e: { preventDefault: () => void; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(to);
+  };
 }
