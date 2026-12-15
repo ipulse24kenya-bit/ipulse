@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { AdSlotState } from '../types';
 import { ADSENSE_CLIENT_ID, ensureAdSenseScript, hasLiveCreative, pushAdSenseUnit } from '../lib/adsense';
+import { trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
 
 const DISMISS_KEY = 'ipulse24_promo_popup_dismissed';
 
@@ -24,6 +25,7 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
     }
   });
   const [visible, setVisible] = useState(false);
+  const cardRef = useRef<HTMLElement | null>(null);
 
   const isLive = hasLiveCreative(slot);
 
@@ -61,6 +63,27 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
     pushAdSenseUnit();
   }, [visible, slot]);
 
+  useEffect(() => {
+    if (!visible || !isLive || !slot) return;
+    const label = slot.sponsorName || slot.label;
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      trackAdImpressionOnce(slot.slotKey, label);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          trackAdImpressionOnce(slot.slotKey, label);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible, isLive, slot]);
+
   if (!visible || !slot || !isLive) return null;
 
   const imageSrc = slot.desktopImageUrl || slot.mobileImageUrl || '';
@@ -68,6 +91,7 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
 
   return (
     <aside
+      ref={cardRef}
       aria-label="Sponsored promotion"
       className={`fixed right-3 sm:right-5 z-[65] w-[calc(100vw-1.5rem)] max-w-[310px] rounded-2xl bg-white border border-gray-200 shadow-2xl overflow-hidden transition-all ${
         offsetForAudioPlayer ? 'bottom-20' : 'bottom-4'
@@ -87,7 +111,13 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
 
       {slot.mode === 'direct' && imageSrc ? (
         slot.targetUrl ? (
-          <a href={slot.targetUrl} target="_blank" rel="noopener noreferrer sponsored" className="block bg-gray-100">
+          <a
+            href={slot.targetUrl}
+            target="_blank"
+            rel="noopener noreferrer sponsored"
+            onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label)}
+            className="block bg-gray-100"
+          >
             <img src={imageSrc} alt={alt} className="w-full aspect-[6/5] object-cover" loading="lazy" />
           </a>
         ) : (

@@ -10,6 +10,7 @@ import { SearchModal } from './components/SearchModal';
 import { AdSlot } from './components/AdSlot';
 import { PromoPopupAd } from './components/PromoPopupAd';
 import { hasLiveCreative } from './lib/adsense';
+import { trackPageView } from './lib/analytics';
 import { Footer } from './components/Footer';
 import { CategoryFeed } from './components/CategoryFeed';
 import { SignInModal } from './components/SignInModal';
@@ -212,6 +213,36 @@ export function App() {
   }, [activeArticle, staticPage]);
 
   const related = useRelatedArticles(activeArticle, currentEdition);
+
+  // Non-blocking first-party analytics (skips /admin; deduplicates StrictMode double-mounts).
+  const lastTrackedPathRef = useRef<string>('');
+  const lastTrackedArticleIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (pathname.startsWith('/admin') || storySlug) return;
+    const viewPath =
+      selectedCategory !== 'All' && !staticPage
+        ? `/?category=${encodeURIComponent(selectedCategory)}`
+        : pathname || '/';
+    if (lastTrackedPathRef.current === viewPath) return;
+    lastTrackedPathRef.current = viewPath;
+    trackPageView({ path: viewPath });
+  }, [pathname, selectedCategory, staticPage, storySlug]);
+
+  useEffect(() => {
+    if (!activeArticle) {
+      lastTrackedArticleIdRef.current = null;
+      return;
+    }
+    if (lastTrackedArticleIdRef.current === activeArticle.id) return;
+    lastTrackedArticleIdRef.current = activeArticle.id;
+    lastTrackedPathRef.current = '';
+    trackPageView({
+      path: activeArticle.slug ? storyPath(activeArticle.slug) : pathname || '/',
+      articleId: activeArticle.id,
+      articleTitle: activeArticle.title,
+    });
+  }, [activeArticle, pathname]);
 
   const handleHeadlineSearch = (headline: string) => {
     const found =

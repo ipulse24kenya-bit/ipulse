@@ -3,6 +3,7 @@ import { ExternalLink, Sparkles, TrendingUp, HelpCircle } from 'lucide-react';
 import { AdUnit, AdSlotConfig, AdSlotState } from '../types';
 import { ADSENSE_CLIENT_ID, ensureAdSenseScript, hasLiveCreative, pushAdSenseUnit } from '../lib/adsense';
 import { SHOW_TRAFFIC_ESTIMATES } from '../lib/advertising';
+import { trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
 
 interface AdSlotProps {
   /** Styled placeholder copy, shown while awaiting AdSense approval / a direct booking. */
@@ -54,7 +55,13 @@ const DirectCreative: React.FC<{ slot: AdSlotConfig; imageClassName: string }> =
 
   if (!slot.targetUrl) return picture;
   return (
-    <a href={slot.targetUrl} target="_blank" rel="noopener noreferrer sponsored" className="block">
+    <a
+      href={slot.targetUrl}
+      target="_blank"
+      rel="noopener noreferrer sponsored"
+      onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label)}
+      className="block"
+    >
       {picture}
     </a>
   );
@@ -68,17 +75,45 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   className = '',
   variant = 'box',
 }) => {
-  // Query succeeded but slot is inactive (hidden / outside its schedule) → render nothing.
-  if (slot === null || slot?.mode === 'hidden') return null;
-
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const isLive = hasLiveCreative(slot);
+  const isHidden = slot === null || slot?.mode === 'hidden';
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (isHidden || !isLive || !slot || !el) return;
+    const label = slot.sponsorName || slot.label;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      trackAdImpressionOnce(slot.slotKey, label);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          trackAdImpressionOnce(slot.slotKey, label);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isHidden, isLive, slot]);
+
+  // Query succeeded but slot is inactive (hidden / outside its schedule) → render nothing.
+  if (isHidden) return null;
+
   const hasDirectCreative = isLive && slot?.mode === 'direct';
   const hasAdSense = isLive && slot?.mode === 'adsense';
 
   if (ad.slotType === 'leaderboard') {
     const rateText = SHOW_TRAFFIC_ESTIMATES ? `${ad.cpm} • ${ad.estimatedImpressions}` : 'KSh 50,000/mo';
     return (
-      <div className={`relative transition-all duration-300 ${className} ${
+      <div
+        ref={containerRef}
+        className={`relative transition-all duration-300 ${className} ${
         isMonetizationMode
           ? 'ring-2 ring-emerald-500 rounded-lg p-1 bg-emerald-50/40 shadow-md shadow-emerald-500/10'
           : ''
@@ -156,6 +191,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
     const rateText = SHOW_TRAFFIC_ESTIMATES ? ad.cpm : 'KSh 50,000/mo';
     return (
       <div
+        ref={containerRef}
         className={`relative bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs transition-all duration-300 ${className} ${
           isMonetizationMode ? 'ring-2 ring-emerald-500 bg-emerald-50/20' : ''
         }`}
@@ -205,7 +241,9 @@ export const AdSlot: React.FC<AdSlotProps> = ({
 
   // IN-FEED NATIVE SPONSORED CARD
   return (
-    <div className={`relative bg-white rounded-lg border border-gray-200 overflow-hidden group hover:shadow-md transition-all duration-300 ${className} ${
+    <div
+      ref={containerRef}
+      className={`relative bg-white rounded-lg border border-gray-200 overflow-hidden group hover:shadow-md transition-all duration-300 ${className} ${
       isMonetizationMode ? 'ring-2 ring-emerald-500 bg-emerald-50/20' : ''
     }`}>
       {isMonetizationMode && (

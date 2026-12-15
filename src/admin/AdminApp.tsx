@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileText, Film, Headphones, Megaphone, Users, ExternalLink, LogOut, ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
+import { FileText, Film, Headphones, Megaphone, Users, BarChart3, ExternalLink, LogOut, ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
 import { navigate } from '../lib/router';
 import { ROLE_LABELS, type StaffRole } from '../lib/supabase/staff';
 import { useAdminAuth } from './useAdminAuth';
@@ -9,8 +9,9 @@ import { VideosTab } from './tabs/VideosTab';
 import { BriefingsTab } from './tabs/BriefingsTab';
 import { AdsTab } from './tabs/AdsTab';
 import { TeamTab } from './tabs/TeamTab';
+import { AnalyticsTab } from './tabs/AnalyticsTab';
 
-type TabKey = 'articles' | 'videos' | 'briefings' | 'ads' | 'team';
+type TabKey = 'articles' | 'videos' | 'briefings' | 'ads' | 'team' | 'analytics';
 
 const TABS: { key: TabKey; label: string; icon: React.FC<{ className?: string }>; roles: StaffRole[] }[] = [
   { key: 'articles', label: 'Articles', icon: FileText, roles: ['super_admin', 'editor'] },
@@ -18,6 +19,7 @@ const TABS: { key: TabKey; label: string; icon: React.FC<{ className?: string }>
   { key: 'briefings', label: 'Listen', icon: Headphones, roles: ['super_admin', 'editor'] },
   { key: 'ads', label: 'Ads & Bookings', icon: Megaphone, roles: ['super_admin', 'ad_manager'] },
   { key: 'team', label: 'Team', icon: Users, roles: ['super_admin'] },
+  { key: 'analytics', label: 'Analytics', icon: BarChart3, roles: ['super_admin'] },
 ];
 
 export default function AdminApp() {
@@ -145,6 +147,7 @@ export default function AdminApp() {
         {currentTab === 'briefings' && <BriefingsTab />}
         {currentTab === 'ads' && <AdsTab />}
         {currentTab === 'team' && <TeamTab currentUserId={profile.id} />}
+        {currentTab === 'analytics' && <AnalyticsTab />}
       </main>
     </div>
   );

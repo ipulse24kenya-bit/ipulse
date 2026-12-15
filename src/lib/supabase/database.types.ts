@@ -71,6 +71,37 @@ export type Database = {
           },
         ]
       }
+      ad_events: {
+        Row: {
+          ad_label: string | null
+          created_at: string
+          event_type: string
+          id: string
+          path: string
+          session_hash: string
+          slot_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          ad_label?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          path: string
+          session_hash: string
+          slot_key: string
+        }
+        Update: {
+          ad_label?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          path?: string
+          session_hash?: string
+          slot_key?: string
+        }
+        Relationships: []
+      }
       ad_slots: {
         Row: {
           adsense_slot_id: string | null
@@ -238,6 +269,34 @@ export type Database = {
           status?: string
           summary?: string | null
           title?: string
+        }
+        Relationships: []
+      }
+      page_views: {
+        Row: {
+          article_id: string | null
+          article_title: string | null
+          created_at: string
+          id: string
+          path: string
+          session_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id?: string | null
+          article_title?: string | null
+          created_at?: string
+          id?: string
+          path: string
+          session_hash: string
+        }
+        Update: {
+          article_id?: string | null
+          article_title?: string | null
+          created_at?: string
+          id?: string
+          path?: string
+          session_hash?: string
         }
         Relationships: []
       }
