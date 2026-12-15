@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Article, AdUnit, AdSlotState, Edition } from '../types';
 import { AdSlot } from './AdSlot';
+import { hasLiveCreative } from '../lib/adsense';
 
 interface LocalVsGlobalSectionProps {
   /** Published feed stories for the Kenya track, newest first. */
@@ -21,6 +22,12 @@ interface LocalVsGlobalSectionProps {
   /** Placeholder copy + live slot state for the in-feed native card. */
   inFeedAd: AdUnit;
   inFeedAdSlot?: AdSlotState;
+  sidebarAd1?: AdUnit;
+  sidebarAdSlot1?: AdSlotState;
+  sidebarAd2?: AdUnit;
+  sidebarAdSlot2?: AdSlotState;
+  bottomBannerAd?: AdUnit;
+  bottomBannerSlot?: AdSlotState;
   onArticleClick: (article: Article) => void;
   isMonetizationMode: boolean;
   onOpenAdvertiseModal: () => void;
@@ -34,11 +41,21 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
   isLoading = false,
   inFeedAd,
   inFeedAdSlot,
+  sidebarAd1,
+  sidebarAdSlot1,
+  sidebarAd2,
+  sidebarAdSlot2,
+  bottomBannerAd,
+  bottomBannerSlot,
   onArticleClick,
   isMonetizationMode,
   onOpenAdvertiseModal,
   edition = 'kenya'
 }) => {
+  const showRail1 = Boolean(sidebarAd1 && (isMonetizationMode || hasLiveCreative(sidebarAdSlot1)));
+  const showRail2 = Boolean(sidebarAd2 && (isMonetizationMode || hasLiveCreative(sidebarAdSlot2)));
+  const showSidebar = showRail1 || showRail2;
+  const showBottomBanner = Boolean(bottomBannerAd && (isMonetizationMode || hasLiveCreative(bottomBannerSlot)));
   const globalFirst = edition === 'international';
   const [mobileTrack, setMobileTrack] = useState<'kenya' | 'global'>(globalFirst ? 'global' : 'kenya');
   // Switching edition re-selects the matching mobile tab (state adjusted during render).
@@ -88,8 +105,9 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
         </div>
       </div>
 
-      {/* DUAL-TRACK 2-COLUMN GRID (Desktop 2-columns, Mobile controlled by tab) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      {/* DUAL-TRACK FEED (+ OPTIONAL DESKTOP SIDEBAR RAIL, STACKS CLEANLY ON MOBILE) */}
+      <div className={showSidebar ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-start' : ''}>
+        <div className={`${showSidebar ? 'lg:col-span-9 ' : ''}grid grid-cols-1 lg:grid-cols-2 ${showSidebar ? 'gap-6' : 'gap-8'}`}>
         
         {/* ========================================================
             TRACK 1: 🇰🇪 KENYA LOCAL PULSE (Counties, SMEs, Devolution)
@@ -113,7 +131,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
               onClick={() => onArticleClick(KENYA_LOCAL_STORIES[0])}
               className="group cursor-pointer bg-white rounded-xl overflow-hidden border border-gray-200 hover:shadow-lg transition-all"
             >
-              <div className="relative aspect-[16/9] overflow-hidden bg-gray-100">
+              <div className="relative aspect-[16/10] overflow-hidden bg-gray-100">
                 <img
                   src={KENYA_LOCAL_STORIES[0].imageUrl}
                   alt={KENYA_LOCAL_STORIES[0].title}
@@ -244,7 +262,42 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
 
         </div>
 
+        </div>
+
+        {showSidebar && (
+          <aside aria-label="Sponsored sidebar" className="lg:col-span-3 lg:sticky lg:top-24 space-y-5">
+            {showRail1 && sidebarAd1 && (
+              <AdSlot
+                ad={sidebarAd1}
+                slot={sidebarAdSlot1}
+                variant="half-page"
+                isMonetizationMode={isMonetizationMode}
+                onOpenAdvertiseModal={onOpenAdvertiseModal}
+              />
+            )}
+            {showRail2 && sidebarAd2 && (
+              <AdSlot
+                ad={sidebarAd2}
+                slot={sidebarAdSlot2}
+                variant="box"
+                isMonetizationMode={isMonetizationMode}
+                onOpenAdvertiseModal={onOpenAdvertiseModal}
+              />
+            )}
+          </aside>
+        )}
       </div>
+
+      {showBottomBanner && bottomBannerAd && (
+        <div className="mt-8">
+          <AdSlot
+            ad={bottomBannerAd}
+            slot={bottomBannerSlot}
+            isMonetizationMode={isMonetizationMode}
+            onOpenAdvertiseModal={onOpenAdvertiseModal}
+          />
+        </div>
+      )}
     </section>
   );
 };

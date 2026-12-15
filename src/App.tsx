@@ -8,6 +8,8 @@ import { ArticleReaderModal, type ReaderStatus } from './components/ArticleReade
 import { AdPartnerModal } from './components/AdPartnerModal';
 import { SearchModal } from './components/SearchModal';
 import { AdSlot } from './components/AdSlot';
+import { PromoPopupAd } from './components/PromoPopupAd';
+import { hasLiveCreative } from './lib/adsense';
 import { Footer } from './components/Footer';
 import { CategoryFeed } from './components/CategoryFeed';
 import { SignInModal } from './components/SignInModal';
@@ -312,6 +314,18 @@ export function App() {
           onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
         />
 
+        {/* MID-PAGE IN-FEED BANNER (below Hero, before Watch & Listen) */}
+        {(isMonetizationMode || hasLiveCreative(getAdSlot('in_feed_3'))) && (
+          <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pb-2 w-full">
+            <AdSlot
+              ad={SAMPLE_ADS.inFeedBanner}
+              slot={getAdSlot('in_feed_3')}
+              isMonetizationMode={isMonetizationMode}
+              onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
+            />
+          </div>
+        )}
+
         {/* 4. DEDICATED WATCH & LISTEN MULTIMEDIA HUB (Dark Slate Theater) */}
         <MultimediaHub
           videos={videos}
@@ -326,13 +340,19 @@ export function App() {
           onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
         />
 
-        {/* 5. LOCAL VS INTERNATIONAL DUAL-TRACK SECTION */}
+        {/* 5. LOCAL VS INTERNATIONAL DUAL-TRACK SECTION (+ SIDEBAR RAIL & BOTTOM BANNER) */}
         <LocalVsGlobalSection
           kenyaStories={kenyaFeed}
           globalStories={globalFeed}
           isLoading={isFeedLoading}
           inFeedAd={SAMPLE_ADS.inFeedNative}
           inFeedAdSlot={getAdSlot('in_feed_1')}
+          sidebarAd1={SAMPLE_ADS.sidebarRail1}
+          sidebarAdSlot1={getAdSlot('sidebar_rail_1')}
+          sidebarAd2={SAMPLE_ADS.sidebarRail2}
+          sidebarAdSlot2={getAdSlot('sidebar_rail_2')}
+          bottomBannerAd={SAMPLE_ADS.inFeedBanner}
+          bottomBannerSlot={getAdSlot('in_feed_4')}
           onArticleClick={handleArticleClick}
           isMonetizationMode={isMonetizationMode}
           onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
@@ -405,6 +425,14 @@ export function App() {
         onOpenAdvertiseModal={() => setAdvertiseModalOpen(true)}
         onSelectCategory={handleSelectCategory}
       />
+
+      {/* 12. SESSION-DISMISSIBLE FLOATING PROMO POP-UP */}
+      {!staticPage && (
+        <PromoPopupAd
+          slot={getAdSlot('promo_popup')}
+          offsetForAudioPlayer={showAudioPlayer && Boolean(activeAudioTrack)}
+        />
+      )}
 
     </div>
   );

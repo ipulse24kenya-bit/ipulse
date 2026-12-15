@@ -338,5 +338,38 @@ export const SAMPLE_ADS: Record<string, AdUnit> = {
     ctaLink: '#',
     cpm: '$5.00',
     estimatedImpressions: '450,000 / day'
+  },
+  inFeedBanner: {
+    id: 'house-in-feed-banner',
+    slotType: 'leaderboard',
+    sponsorName: 'Advertise on iPulse24',
+    headline: 'High-impact mid-page banner across Kenya & Global news',
+    tagline: 'Fixed monthly KES rates with flexible 1-day to 6-month campaigns.',
+    ctaText: 'Book Banner',
+    ctaLink: '#',
+    cpm: 'KSh 30,000/mo',
+    estimatedImpressions: '195,000 / day'
+  },
+  sidebarRail1: {
+    id: 'house-sidebar-rail-1',
+    slotType: 'sidebar-banner',
+    sponsorName: 'Advertise on iPulse24',
+    headline: 'Half-Page Sidebar Rail (300×600)',
+    tagline: 'Sticky desktop visibility alongside the Kenya & World pulse.',
+    ctaText: 'Book Rail Slot',
+    ctaLink: '#',
+    cpm: 'KSh 50,000/mo',
+    estimatedImpressions: '160,000 / day'
+  },
+  sidebarRail2: {
+    id: 'house-sidebar-rail-2',
+    slotType: 'sidebar-banner',
+    sponsorName: 'iPulse24 Partnerships',
+    headline: 'Sidebar Box Placement (300×250)',
+    tagline: 'Crisp high-res placement in the right-hand editorial rail.',
+    ctaText: 'Advertise Here',
+    ctaLink: '#',
+    cpm: 'KSh 50,000/mo',
+    estimatedImpressions: '140,000 / day'
   }
 };

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Phone, Mail, MessageCircle, Check, X, RotateCcw } from 'lucide-react';
 import { getSupabase } from '../../lib/supabase/client';
 import type { Tables, TablesUpdate } from '../../lib/supabase/database.types';
+import { SLOT_ORDER, SLOT_SPECS, formatKes } from '../../lib/advertising';
 import {
   Alert, Badge, Button, Card, Drawer, Field, ImageField, SectionHeader,
   errorMessage, formatDateTime, fromLocalInput, inputClass, statusTone, toLocalInput,
@@ -10,14 +11,13 @@ import {
 type SlotRow = Tables<'ad_slots'>;
 type BookingRow = Tables<'ad_bookings'>;
 
-const SLOT_ORDER = ['top_banner', 'in_feed_1', 'in_feed_2', 'watch_listen_banner'];
-const SLOT_POSITION: Record<string, string> = {
-  top_banner: 'Top leaderboard (all pages)',
-  in_feed_1: 'Native card — Kenya vs World section',
-  in_feed_2: 'Mobile banner under the hero',
-  watch_listen_banner: 'Banner inside Watch & Listen (shown only when live)',
-};
 const MODE_TONE = { adsense: 'blue', direct: 'green', hidden: 'gray' } as const;
+
+const sortSlotKeys = (a: SlotRow, b: SlotRow) => {
+  const ai = SLOT_ORDER.indexOf(a.slot_key);
+  const bi = SLOT_ORDER.indexOf(b.slot_key);
+  return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+};
 
 export const AdsTab: React.FC = () => (
   <div className="space-y-10">
@@ -36,7 +36,7 @@ const SlotsManager: React.FC = () => {
   const load = useCallback(async () => {
     const { data, error: err } = await getSupabase().from('ad_slots').select('*');
     if (err) return setError(errorMessage(err));
-    setSlots([...data].sort((a, b) => SLOT_ORDER.indexOf(a.slot_key) - SLOT_ORDER.indexOf(b.slot_key)));
+    setSlots([...data].sort(sortSlotKeys));
   }, []);
 
   useEffect(() => {
@@ -48,20 +48,33 @@ const SlotsManager: React.FC = () => {
     return `${s.starts_at ? formatDateTime(s.starts_at) : 'Now'} → ${s.ends_at ? formatDateTime(s.ends_at) : 'No end'}`;
   };
 
+  const missingKeys = slots.length > 0 ? SLOT_ORDER.filter((k) => !slots.some((s) => s.slot_key === k)) : [];
+
   return (
     <section>
-      <SectionHeader title="Ad Slots" subtitle="Switch each slot between Google AdSense, a direct sponsor, or hidden." />
+      <SectionHeader title="Ad Slots" subtitle="Switch each slot between Google AdSense, a direct sponsor, or hidden, and set campaign dates." />
       {error && <div className="mb-3"><Alert tone="error">{error}</Alert></div>}
+      {missingKeys.length > 0 && (
+        <div className="mb-3">
+          <Alert tone="info">
+            Run <code className="font-mono font-semibold">supabase/migrations/007_ad_slots_and_scheduling.sql</code> in Supabase SQL Editor to enable the new slots ({missingKeys.join(', ')}).
+          </Alert>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {slots.map((slot) => (
+        {slots.map((slot) => {
+          const spec = SLOT_SPECS[slot.slot_key];
+          return (
           <Card key={slot.id} className="p-4 flex flex-col gap-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-bold text-sm text-gray-900">{slot.label}</p>
-                <p className="text-[11px] text-gray-500">{SLOT_POSITION[slot.slot_key] ?? slot.slot_key}</p>
-                <code className="text-[10px] text-gray-400">{slot.slot_key}</code>
+                <p className="text-[11px] text-gray-500">{spec?.position ?? slot.slot_key}</p>
+                <code className="text-[10px] text-gray-400">{slot.slot_key}{spec ? ` • ${spec.desktop.label}` : ''}</code>
               </div>
-              <Badge tone={MODE_TONE[slot.mode as keyof typeof MODE_TONE] ?? 'gray'}>{slot.mode}</Badge>
+              <Badge tone={MODE_TONE[slot.mode as keyof typeof MODE_TONE] ?? 'gray'}>
+                {slot.slot_key === 'promo_popup' ? (slot.mode === 'hidden' ? 'OFF' : `ON (${slot.mode})`) : slot.mode}
+              </Badge>
             </div>
             {slot.mode === 'direct' && (
               <div className="flex gap-3 items-center">
@@ -86,7 +99,8 @@ const SlotsManager: React.FC = () => {
               <Button size="sm" variant="secondary" onClick={() => setEditing(slot)}><Pencil className="w-3 h-3" /> Configure</Button>
             </div>
           </Card>
-        ))}
+          );
+        })}
       </div>
 
       {editing && (
@@ -194,33 +208,46 @@ const SlotEditor: React.FC<{ slot: SlotRow; onClose: () => void; onSaved: () => 
         </Field>
       )}
 
-      {form.mode === 'direct' && (
-        <>
-          <Field label="Sponsor name">
-            <input value={form.sponsor_name} onChange={(e) => set('sponsor_name', e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Click-through URL">
-            <input type="url" value={form.target_url} onChange={(e) => set('target_url', e.target.value)} placeholder="https://sponsor.co.ke/campaign" className={inputClass} />
-          </Field>
-          <ImageField
-            label="Desktop creative"
-            value={form.desktop_image_url}
-            onChange={(url) => set('desktop_image_url', url)}
-            bucket="ad-creatives"
-            folder={slot.slot_key}
-            hint={slot.slot_key === 'in_feed_1' ? '16:10 image, e.g. 800×500.' : 'Leaderboard 728×90 (or 1456×180 for retina).'}
-            previewClassName={slot.slot_key === 'in_feed_1' ? 'aspect-[16/10]' : 'aspect-[728/90] !max-w-md'}
-          />
-          <ImageField
-            label="Mobile creative (optional)"
-            value={form.mobile_image_url}
-            onChange={(url) => set('mobile_image_url', url)}
-            bucket="ad-creatives"
-            folder={slot.slot_key}
-            hint={slot.slot_key === 'in_feed_1' ? 'Falls back to the desktop image.' : 'Mobile banner 320×50 (or 640×100). Falls back to desktop.'}
-            previewClassName={slot.slot_key === 'in_feed_1' ? 'aspect-[16/10]' : 'aspect-[32/5]'}
-          />
-        </>
+      {form.mode === 'direct' && (() => {
+        const spec = SLOT_SPECS[slot.slot_key];
+        const mobileSpec = spec?.mobile ?? spec?.desktop;
+        return (
+          <>
+            <Field label="Sponsor name">
+              <input value={form.sponsor_name} onChange={(e) => set('sponsor_name', e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Click-through URL">
+              <input type="url" value={form.target_url} onChange={(e) => set('target_url', e.target.value)} placeholder="https://sponsor.co.ke/campaign" className={inputClass} />
+            </Field>
+            <ImageField
+              label="Desktop creative"
+              value={form.desktop_image_url}
+              onChange={(url) => set('desktop_image_url', url)}
+              bucket="ad-creatives"
+              folder={slot.slot_key}
+              spec={spec?.desktop}
+              hint="High-resolution PNG/JPG/WebP up to 10 MB preserved without aggressive compression."
+              previewClassName={spec ? `${spec.desktop.aspectClass} !max-w-md` : undefined}
+            />
+            {slot.slot_key !== 'promo_popup' && (
+              <ImageField
+                label="Mobile creative (optional)"
+                value={form.mobile_image_url}
+                onChange={(url) => set('mobile_image_url', url)}
+                bucket="ad-creatives"
+                folder={slot.slot_key}
+                spec={mobileSpec}
+                hint="Falls back to the desktop creative when empty."
+              />
+            )}
+          </>
+        );
+      })()}
+
+      {slot.slot_key === 'promo_popup' && (
+        <Alert tone="info">
+          Switch Mode between Direct / AdSense (ON) and Hidden (OFF) to enable or disable the floating pop-up. Readers can dismiss it once per session.
+        </Alert>
       )}
 
       {form.mode !== 'hidden' && (
@@ -310,7 +337,15 @@ const BookingsInbox: React.FC = () => {
                   <p className="font-bold text-sm text-gray-900">{row.business_name}</p>
                   <Badge tone={statusTone(row.status)}>{row.status}</Badge>
                   {row.requested_slot_key && <Badge tone="dark">{row.requested_slot_key}</Badge>}
-                  {row.duration_days && <Badge>{row.duration_days} days</Badge>}
+                  {(row.duration_label || row.duration_days) && (
+                    <Badge>{row.duration_label || `${row.duration_days} days`}</Badge>
+                  )}
+                  {typeof row.quoted_price_kes === 'number' && (
+                    <Badge tone="green">{formatKes(row.quoted_price_kes)}</Badge>
+                  )}
+                  {row.requested_start_date && row.requested_end_date && (
+                    <Badge tone="blue">{row.requested_start_date} → {row.requested_end_date}</Badge>
+                  )}
                 </div>
                 <p className="text-xs text-gray-600">
                   {row.contact_name} • {row.contact_email}{row.phone ? ` • ${row.phone}` : ''}

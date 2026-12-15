@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { ExternalLink, Sparkles, TrendingUp, HelpCircle } from 'lucide-react';
 import { AdUnit, AdSlotConfig, AdSlotState } from '../types';
 import { ADSENSE_CLIENT_ID, ensureAdSenseScript, hasLiveCreative, pushAdSenseUnit } from '../lib/adsense';
+import { SHOW_TRAFFIC_ESTIMATES } from '../lib/advertising';
 
 interface AdSlotProps {
   /** Styled placeholder copy, shown while awaiting AdSense approval / a direct booking. */
@@ -11,6 +12,8 @@ interface AdSlotProps {
   isMonetizationMode: boolean;
   onOpenAdvertiseModal: () => void;
   className?: string;
+  /** Layout proportion for `sidebar-banner` slots. */
+  variant?: 'half-page' | 'box';
 }
 
 /** Google AdSense unit. Pushed once per mount (ref guard survives StrictMode's double effect). */
@@ -62,7 +65,8 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   slot,
   isMonetizationMode,
   onOpenAdvertiseModal,
-  className = ''
+  className = '',
+  variant = 'box',
 }) => {
   // Query succeeded but slot is inactive (hidden / outside its schedule) → render nothing.
   if (slot === null || slot?.mode === 'hidden') return null;
@@ -72,6 +76,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   const hasAdSense = isLive && slot?.mode === 'adsense';
 
   if (ad.slotType === 'leaderboard') {
+    const rateText = SHOW_TRAFFIC_ESTIMATES ? `${ad.cpm} • ${ad.estimatedImpressions}` : 'KSh 50,000/mo';
     return (
       <div className={`relative transition-all duration-300 ${className} ${
         isMonetizationMode
@@ -82,7 +87,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
         {isMonetizationMode && (
           <div className="absolute -top-3 left-4 z-20 flex items-center gap-2 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
             <TrendingUp className="w-3 h-3" />
-            <span>Premium Top Leaderboard ({ad.cpm} • {ad.estimatedImpressions})</span>
+            <span>Leaderboard ({rateText})</span>
             <button
               onClick={onOpenAdvertiseModal}
               className="underline ml-1 hover:text-emerald-100"
@@ -93,8 +98,8 @@ export const AdSlot: React.FC<AdSlotProps> = ({
         )}
 
         {hasDirectCreative && slot ? (
-          <div className="relative w-full bg-gray-900 rounded-lg overflow-hidden shadow-xs border border-gray-800">
-            <DirectCreative slot={slot} imageClassName="w-full h-[58px] sm:h-[84px] object-cover" />
+          <div className="relative max-w-[970px] mx-auto bg-gray-900 rounded-lg overflow-hidden shadow-xs border border-gray-800">
+            <DirectCreative slot={slot} imageClassName="w-full aspect-[32/5] sm:aspect-[728/90] object-cover" />
             <span className="absolute top-1 left-1 bg-black/70 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider pointer-events-none">
               AD
             </span>
@@ -146,6 +151,58 @@ export const AdSlot: React.FC<AdSlotProps> = ({
     );
   }
 
+  if (ad.slotType === 'sidebar-banner') {
+    const aspectClass = variant === 'half-page' ? 'aspect-[6/5] lg:aspect-[1/2]' : 'aspect-[6/5]';
+    const rateText = SHOW_TRAFFIC_ESTIMATES ? ad.cpm : 'KSh 50,000/mo';
+    return (
+      <div
+        className={`relative bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs transition-all duration-300 ${className} ${
+          isMonetizationMode ? 'ring-2 ring-emerald-500 bg-emerald-50/20' : ''
+        }`}
+      >
+        {isMonetizationMode && (
+          <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
+            <TrendingUp className="w-3 h-3" />
+            <span>Side Rail ({rateText})</span>
+          </div>
+        )}
+
+        {hasDirectCreative && slot ? (
+          <div className="relative bg-gray-950">
+            <DirectCreative slot={slot} imageClassName={`w-full ${aspectClass} object-cover`} />
+            <span className="absolute top-2 left-2 bg-black/75 backdrop-blur-xs text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider pointer-events-none">
+              AD
+            </span>
+          </div>
+        ) : hasAdSense && slot?.adsenseSlotId ? (
+          <div className="w-full min-h-[250px]">
+            <AdSenseUnit slotId={slot.adsenseSlotId} format="auto" />
+          </div>
+        ) : (
+          <div className={`p-5 bg-gradient-to-br from-gray-900 via-slate-900 to-gray-950 text-white flex flex-col justify-between gap-4 ${variant === 'half-page' ? 'min-h-[240px] lg:min-h-[380px]' : 'min-h-[220px]'}`}>
+            <div className="space-y-2">
+              <span className="inline-block bg-red-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase tracking-wider">
+                AD SPACE
+              </span>
+              <h4 className="font-serif font-bold text-base leading-snug text-white">{ad.headline}</h4>
+              <p className="text-xs text-gray-300 leading-relaxed">{ad.tagline}</p>
+            </div>
+            <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-emerald-400">KSh 50,000 / mo</span>
+              <button
+                onClick={onOpenAdvertiseModal}
+                className="bg-[#D90429] hover:bg-red-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-full inline-flex items-center gap-1 transition-transform active:scale-95"
+              >
+                <span>{ad.ctaText}</span>
+                <ExternalLink className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // IN-FEED NATIVE SPONSORED CARD
   return (
     <div className={`relative bg-white rounded-lg border border-gray-200 overflow-hidden group hover:shadow-md transition-all duration-300 ${className} ${
@@ -154,7 +211,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
       {isMonetizationMode && (
         <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
           <TrendingUp className="w-3 h-3" />
-          <span>In-Feed Native ({ad.cpm})</span>
+          <span>In-Feed Native ({SHOW_TRAFFIC_ESTIMATES ? ad.cpm : 'KSh 30,000/mo'})</span>
         </div>
       )}
 

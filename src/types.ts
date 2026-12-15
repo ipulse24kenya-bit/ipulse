@@ -75,7 +75,16 @@ export interface AdUnit {
   estimatedImpressions: string;
 }
 
-export type AdSlotKey = 'top_banner' | 'in_feed_1' | 'in_feed_2' | 'watch_listen_banner';
+export type AdSlotKey =
+  | 'top_banner'
+  | 'in_feed_1'
+  | 'in_feed_2'
+  | 'in_feed_3'
+  | 'in_feed_4'
+  | 'sidebar_rail_1'
+  | 'sidebar_rail_2'
+  | 'promo_popup'
+  | 'watch_listen_banner';
 
 export interface AdSlotConfig {
   slotKey: AdSlotKey;
@@ -103,4 +112,10 @@ export interface AdBookingPayload {
   requestedSlotKey: AdSlotKey;
   durationDays?: number;
   notes?: string;
+  /** YYYY-MM-DD (inclusive). Stored only once migration 007 has run. */
+  startDate?: string;
+  /** YYYY-MM-DD (inclusive). */
+  endDate?: string;
+  quotedPriceKes?: number;
+  durationLabel?: string;
 }

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock, useEscapeKey } from '../hooks/useBodyScrollLock';
 import { Loader2, Upload, X, AlertCircle, AlertTriangle, CheckCircle2, Info, Trash2 } from 'lucide-react';
-import { uploadImage, type ImageBucket } from './storage';
+import type { ImageSpec } from '../lib/advertising';
+import { evaluateImageQuality, readImageDimensions, uploadImage, type ImageBucket, type ImageDimensions } from './storage';
 
 /* ---------- Layout ---------- */
 
@@ -260,17 +261,26 @@ export const ImageField: React.FC<{
   folder: string;
   hint?: string;
   previewClassName?: string;
-}> = ({ label, value, onChange, bucket, folder, hint, previewClassName = 'aspect-[16/10]' }) => {
+  spec?: ImageSpec;
+}> = ({ label, value, onChange, bucket, folder, hint, previewClassName, spec }) => {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [dims, setDims] = useState<ImageDimensions | null>(null);
+
+  useEffect(() => {
+    if (!value) setDims(null);
+  }, [value]);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     setError('');
     setUploading(true);
     try {
-      onChange(await uploadImage(bucket, file, folder));
+      const measured = await readImageDimensions(file);
+      const url = await uploadImage(bucket, file, folder);
+      setDims(measured);
+      onChange(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -279,14 +289,25 @@ export const ImageField: React.FC<{
     }
   };
 
+  const warnings = dims && spec ? evaluateImageQuality(dims, spec) : [];
+  const aspectClass = previewClassName ?? spec?.aspectClass ?? 'aspect-[16/10]';
+
   return (
     <Field label={label} hint={hint}>
       <div className="space-y-2">
+        {spec && (
+          <p className="text-[11px] font-medium text-gray-500">
+            Recommended: <span className="font-semibold text-gray-700">{spec.label}</span>
+          </p>
+        )}
         <div className="flex gap-2">
           <input
             type="url"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              setDims(null);
+              onChange(e.target.value);
+            }}
             placeholder="https://… or upload"
             className={inputClass}
           />
@@ -303,9 +324,29 @@ export const ImageField: React.FC<{
           />
         </div>
         {error && <Alert tone="error">{error}</Alert>}
+        {warnings.map((w, i) => (
+          <Alert key={i} tone="warning">
+            {w}
+          </Alert>
+        ))}
         {value && (
-          <div className={`relative w-full max-w-xs overflow-hidden rounded-lg bg-gray-100 border border-gray-200 ${previewClassName}`}>
-            <img src={value} alt="Preview" className="w-full h-full object-cover" />
+          <div className={`relative w-full max-w-xs overflow-hidden rounded-lg bg-gray-100 border border-gray-200 ${aspectClass}`}>
+            <img
+              src={value}
+              alt="Preview"
+              className="w-full h-full object-cover"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth && img.naturalHeight) {
+                  setDims({ width: img.naturalWidth, height: img.naturalHeight });
+                }
+              }}
+            />
+            {dims && (
+              <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[10px] font-mono px-1.5 py-0.5 rounded pointer-events-none">
+                {dims.width} × {dims.height}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => onChange('')}

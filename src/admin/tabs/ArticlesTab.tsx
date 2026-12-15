@@ -18,6 +18,7 @@ import {
   type SlotDemotionResult,
 } from '../../lib/supabase/adminQueries';
 import { NAV_CATEGORIES } from '../../lib/categories';
+import { ARTICLE_COVER_SPEC } from '../../lib/advertising';
 import { slugify } from '../../lib/slug';
 import {
   Alert, Badge, Button, Card, ConfirmDeleteButton, Drawer, Field, ImageField, SectionHeader, Toast, Toggle,
@@ -593,7 +594,8 @@ const ArticleEditor: React.FC<{
         onChange={(url) => set('cover_image_url', url)}
         bucket="article-images"
         folder="articles"
-        hint="JPG/PNG/WebP up to 5 MB, landscape (16:10) works best."
+        spec={ARTICLE_COVER_SPEC}
+        hint="JPG/PNG/WebP up to 10 MB preserved at full resolution."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -22,10 +22,14 @@ export type Database = {
           contact_name: string
           created_at: string
           duration_days: number | null
+          duration_label?: string | null
           id: string
           notes: string | null
           phone: string | null
+          quoted_price_kes?: number | null
+          requested_end_date?: string | null
           requested_slot_key: string | null
+          requested_start_date?: string | null
           status: string
         }
         ComputedFields: never
@@ -35,10 +39,14 @@ export type Database = {
           contact_name: string
           created_at?: string
           duration_days?: number | null
+          duration_label?: string | null
           id?: string
           notes?: string | null
           phone?: string | null
+          quoted_price_kes?: number | null
+          requested_end_date?: string | null
           requested_slot_key?: string | null
+          requested_start_date?: string | null
           status?: string
         }
         Update: {
@@ -352,6 +360,11 @@ export type Database = {
     }
     Functions: {
       has_admin_role: { Args: { roles: string[] }; Returns: boolean }
+      // Added by 007_ad_slots_and_scheduling.sql (may be missing until that migration runs).
+      ad_slot_calendar: {
+        Args: Record<PropertyKey, never>
+        Returns: { slot_key: string; starts_at: string | null; ends_at: string | null; source: string }[]
+      }
     }
     Enums: {
       [_ in never]: never
