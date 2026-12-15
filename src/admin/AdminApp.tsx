@@ -91,10 +91,13 @@ export default function AdminApp() {
       {/* Top bar */}
       <header className="sticky top-0 z-40 bg-gray-950 text-white border-b border-gray-800">
         <div className="max-w-[1400px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-baseline select-none">
-            <span className="font-serif text-2xl font-extrabold tracking-tight text-[#D90429]">ipulse</span>
-            <span className="font-sans text-sm font-black text-white ml-0.5">24</span>
-            <span className="hidden sm:inline ml-2 text-[10px] font-bold uppercase tracking-widest text-gray-400">Newsroom</span>
+          <div className="flex items-center select-none">
+            <img
+              src="/ipulse-logo-wide.png"
+              alt="iPulse24"
+              className="h-8 sm:h-9 w-auto object-contain rounded-sm"
+            />
+            <span className="hidden sm:inline ml-2.5 text-[10px] font-bold uppercase tracking-widest text-gray-400">Newsroom</span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">

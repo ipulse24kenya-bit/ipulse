@@ -207,21 +207,20 @@ export const Header: React.FC<HeaderProps> = ({
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
 
-          {/* iPulse24 Brand Logo - Exact Serif & Crimson Accent */}
+          {/* iPulse24 Brand Logo */}
           <a
             href="/"
             onClick={(e) => {
               e.preventDefault();
               onLogoClick?.();
             }}
-            className="flex items-baseline group select-none"
+            className="flex items-center group select-none"
           >
-            <span className="font-serif text-[22px] sm:text-3xl font-extrabold tracking-tight text-[#D90429] transition-transform group-hover:scale-105 inline-block">
-              ipulse
-            </span>
-            <span className="font-sans text-sm sm:text-base font-black text-gray-900 ml-0.5 align-super">
-              24
-            </span>
+            <img
+              src="/ipulse-logo-wide.png"
+              alt="iPulse24"
+              className="h-8 sm:h-9 w-auto object-contain rounded-sm transition-transform group-hover:scale-105"
+            />
           </a>
 
           {/* SEGMENTED EDITION QUICK TOGGLE PILL [ 🇰🇪 Kenya | 🌍 International ] */}
@@ -471,9 +470,12 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-gray-200">
-                <div className="flex items-baseline">
-                  <span className="font-serif text-2xl font-black text-[#D90429]">ipulse</span>
-                  <span className="font-sans text-xs font-black text-gray-900 ml-0.5">24</span>
+                <div className="flex items-center">
+                  <img
+                    src="/ipulse-logo-wide.png"
+                    alt="iPulse24"
+                    className="h-8 w-auto object-contain rounded-sm"
+                  />
                 </div>
                 <button
                   onClick={closeDrawer}

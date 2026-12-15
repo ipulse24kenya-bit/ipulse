@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Search, UserPlus } from 'lucide-react';
+import { Search, ShieldCheck, UserPlus } from 'lucide-react';
 import { getSupabase } from '../../lib/supabase/client';
 import type { Tables } from '../../lib/supabase/database.types';
 import { ROLE_LABELS, STAFF_ROLES, type AccountRole, type StaffRole } from '../../lib/supabase/staff';
@@ -174,6 +174,15 @@ export const TeamTab: React.FC<{ currentUserId: string }> = ({ currentUserId }) 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <p className="font-bold text-sm text-gray-900 truncate">{row.full_name || 'Unnamed'}</p>
                   {isSelf && <Badge tone="dark">You</Badge>}
+                  {isSelf && (
+                    <Badge
+                      tone="blue"
+                      title="Super Admin self-protection: you cannot demote or deactivate your own account. Ask another Super Admin to make changes."
+                    >
+                      <ShieldCheck className="w-2.5 h-2.5 mr-0.5" />
+                      Self-Protected
+                    </Badge>
+                  )}
                   <Badge tone={row.is_active ? 'green' : 'amber'}>{row.is_active ? 'Active' : 'Deactivated'}</Badge>
                 </div>
                 <p className="text-xs text-gray-500 truncate">{row.email}</p>
@@ -190,7 +199,11 @@ export const TeamTab: React.FC<{ currentUserId: string }> = ({ currentUserId }) 
                   }}
                   className={`${inputClass} !py-1.5 sm:!text-xs flex-1 sm:!w-44`}
                   aria-label={`Role for ${row.email}`}
-                  title={isSelf ? 'You cannot change your own role' : undefined}
+                  title={
+                    isSelf
+                      ? 'Self-protected: you cannot demote or change your own role. Ask another Super Admin.'
+                      : undefined
+                  }
                 >
                   {STAFF_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                   <option value="reader">Reader (remove from staff)</option>
@@ -200,6 +213,11 @@ export const TeamTab: React.FC<{ currentUserId: string }> = ({ currentUserId }) 
                   disabled={isSelf || savingId === row.id}
                   onChange={(v) => update(row, { is_active: v })}
                   label={row.is_active ? 'Active' : 'Inactive'}
+                  title={
+                    isSelf
+                      ? 'Self-protected: you cannot deactivate your own account. Ask another Super Admin.'
+                      : undefined
+                  }
                 />
               </div>
             </div>

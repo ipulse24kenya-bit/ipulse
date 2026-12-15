@@ -27,10 +27,13 @@ export const AuthScreen: React.FC<{ auth: AdminAuth }> = ({ auth }) => {
   return (
     <div className="min-h-[100dvh] bg-gray-950 flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
-        <div className="flex items-baseline justify-center mb-6 select-none">
-          <span className="font-serif text-4xl font-extrabold tracking-tight text-[#D90429]">ipulse</span>
-          <span className="font-sans text-lg font-black text-white ml-0.5">24</span>
-          <span className="ml-2 text-[11px] font-bold uppercase tracking-widest text-gray-400">Newsroom</span>
+        <div className="flex items-center justify-center mb-6 select-none">
+          <img
+            src="/ipulse-logo-wide.png"
+            alt="iPulse24"
+            className="h-9 w-auto object-contain rounded-sm"
+          />
+          <span className="ml-2.5 text-[11px] font-bold uppercase tracking-widest text-gray-400">Newsroom</span>
         </div>
 
         <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">

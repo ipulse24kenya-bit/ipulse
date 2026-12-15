@@ -5,9 +5,6 @@
 const CRAWLER_RE =
   /WhatsApp|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|TelegramBot|Slackbot|Discordbot/i;
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1495020689067-958852a7765e?auto=format&fit=crop&w=1200&q=80';
-
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -64,7 +61,7 @@ export async function GET(request) {
   const pageUrl = `${origin}/story/${encodeURIComponent(article.slug)}`;
   const title = `${article.title} | iPulse24`;
   const description = truncate(article.excerpt || 'Fast, mobile-first journalism from Kenya to the World.', 200);
-  const image = article.cover_image_url || FALLBACK_IMAGE;
+  const image = article.cover_image_url || `${origin}/ipulse-logo.jpg`;
 
   const html = `<!doctype html>
 <html lang="en">

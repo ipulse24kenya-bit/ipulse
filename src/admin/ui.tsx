@@ -97,11 +97,15 @@ const BADGE_TONES = {
   dark: 'bg-gray-900 text-white border-gray-900',
 } as const;
 
-export const Badge: React.FC<{ tone?: keyof typeof BADGE_TONES; children: React.ReactNode }> = ({
+export const Badge: React.FC<{ tone?: keyof typeof BADGE_TONES; title?: string; children: React.ReactNode }> = ({
   tone = 'gray',
+  title,
   children,
 }) => (
-  <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide ${BADGE_TONES[tone]}`}>
+  <span
+    title={title}
+    className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide ${BADGE_TONES[tone]}`}
+  >
     {children}
   </span>
 );
@@ -127,18 +131,29 @@ export const Field: React.FC<{ label: string; hint?: string; children: React.Rea
   </label>
 );
 
-export const Toggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }> = ({
+export const Toggle: React.FC<{
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  title?: string;
+}> = ({
   checked,
   onChange,
   label,
   disabled,
+  title,
 }) => (
-  <label className={`inline-flex items-center gap-2 select-none ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+  <label
+    title={title}
+    className={`inline-flex items-center gap-2 select-none ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+  >
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       disabled={disabled}
+      title={title}
       onClick={() => onChange(!checked)}
       className={`relative w-9 h-5 rounded-full transition-colors ${checked ? 'bg-[#D90429]' : 'bg-gray-300'}`}
     >

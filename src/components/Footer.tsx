@@ -51,13 +51,12 @@ export const Footer: React.FC<FooterProps> = ({
           
           {/* Brand Info (5 Cols) */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="flex items-baseline">
-              <span className="font-serif text-3xl sm:text-4xl font-black text-[#D90429]">
-                ipulse
-              </span>
-              <span className="font-sans text-base font-black text-white ml-0.5">
-                24
-              </span>
+            <div className="flex items-center">
+              <img
+                src="/ipulse-logo-wide.png"
+                alt="iPulse24"
+                className="h-8 sm:h-9 w-auto object-contain rounded-sm"
+              />
             </div>
             
             <p className="text-gray-400 text-sm italic font-serif">

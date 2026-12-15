@@ -128,12 +128,33 @@ export async function fetchLiveFrontPageArticles(): Promise<ArticleRow[]> {
   return data;
 }
 
+export type HeroMainDemotionTarget = 'hero_left' | 'hero_sub' | 'feed';
+
+export interface SlotDemotionResult {
+  demotedTo: HeroMainDemotionTarget;
+  demoted: ArticleRow[];
+  cascadedToFeed: ArticleRow[];
+  extrasToSub: ArticleRow[];
+}
+
 /**
- * Demotes any other published stories holding `saved.placement` in overlapping editions
- * down to `hero_sub`. No-op for drafts/archived stories or non-exclusive placements.
+ * Demotes any other published stories holding `saved.placement` in overlapping editions.
+ * - For `hero_main`, moves the previous lead to `heroMainTarget` (default `hero_left`, cascading any
+ *   prior `hero_left` story into `feed`) and any extra legacy duplicates into `hero_sub`.
+ * - For `hero_left` / `hero_right`, moves displaced stories into `hero_sub`.
+ * - No-op for drafts/archived stories or non-exclusive placements.
  */
-async function demoteConflictingPublishedSlots(saved: ArticleRow): Promise<ArticleRow[]> {
-  if (saved.status !== 'published' || !isExclusiveHeroSlot(saved.placement)) return [];
+async function demoteConflictingPublishedSlots(
+  saved: ArticleRow,
+  heroMainTarget: HeroMainDemotionTarget = 'hero_left'
+): Promise<SlotDemotionResult> {
+  const empty: SlotDemotionResult = {
+    demotedTo: heroMainTarget,
+    demoted: [],
+    cascadedToFeed: [],
+    extrasToSub: [],
+  };
+  if (saved.status !== 'published' || !isExclusiveHeroSlot(saved.placement)) return empty;
 
   const sb = getSupabase();
   const { data: conflicts, error: findErr } = await sb
@@ -146,7 +167,76 @@ async function demoteConflictingPublishedSlots(saved: ArticleRow): Promise<Artic
     .order('updated_at', { ascending: false })
     .order('published_at', { ascending: false });
   if (findErr) throw findErr;
-  if (!conflicts || conflicts.length === 0) return [];
+  if (!conflicts || conflicts.length === 0) return empty;
+
+  if (saved.placement === 'hero_main') {
+    if (heroMainTarget === 'hero_left') {
+      const [primaryPrev, ...extraPrev] = conflicts;
+
+      const { data: priorLefts, error: leftErr } = await sb
+        .from('articles')
+        .select('*')
+        .eq('status', 'published')
+        .eq('placement', 'hero_left')
+        .in('edition', overlappingEditions(primaryPrev.edition))
+        .neq('id', saved.id)
+        .neq('id', primaryPrev.id)
+        .order('updated_at', { ascending: false })
+        .order('published_at', { ascending: false });
+      if (leftErr) throw leftErr;
+
+      if (priorLefts && priorLefts.length > 0) {
+        const { error: feedErr } = await sb
+          .from('articles')
+          .update({ placement: 'feed' })
+          .in(
+            'id',
+            priorLefts.map((r) => r.id)
+          );
+        if (feedErr) throw feedErr;
+      }
+
+      const { error: moveLeftErr } = await sb
+        .from('articles')
+        .update({ placement: 'hero_left', updated_at: new Date().toISOString() })
+        .eq('id', primaryPrev.id);
+      if (moveLeftErr) throw moveLeftErr;
+
+      if (extraPrev.length > 0) {
+        const { error: extraErr } = await sb
+          .from('articles')
+          .update({ placement: 'hero_sub' })
+          .in(
+            'id',
+            extraPrev.map((r) => r.id)
+          );
+        if (extraErr) throw extraErr;
+      }
+
+      return {
+        demotedTo: 'hero_left',
+        demoted: [primaryPrev],
+        cascadedToFeed: priorLefts ?? [],
+        extrasToSub: extraPrev,
+      };
+    }
+
+    const { error: moveErr } = await sb
+      .from('articles')
+      .update({ placement: heroMainTarget })
+      .in(
+        'id',
+        conflicts.map((c) => c.id)
+      );
+    if (moveErr) throw moveErr;
+
+    return {
+      demotedTo: heroMainTarget,
+      demoted: conflicts,
+      cascadedToFeed: [],
+      extrasToSub: [],
+    };
+  }
 
   const { error: demoteErr } = await sb
     .from('articles')
@@ -157,15 +247,21 @@ async function demoteConflictingPublishedSlots(saved: ArticleRow): Promise<Artic
     );
   if (demoteErr) throw demoteErr;
 
-  return conflicts;
+  return {
+    demotedTo: 'hero_sub',
+    demoted: conflicts,
+    cascadedToFeed: [],
+    extrasToSub: [],
+  };
 }
 
-/** Saves an article and, when published into an exclusive hero slot, demotes displaced stories to `hero_sub`. */
+/** Saves an article and, when published into an exclusive hero slot, runs slot demotion / cascade. */
 export async function saveArticleWithExclusivity(params: {
   articleId: string | null;
   userId: string;
   payload: TablesInsert<'articles'>;
-}): Promise<{ article: ArticleRow; demoted: ArticleRow[] }> {
+  heroMainDemotionTarget?: HeroMainDemotionTarget;
+}): Promise<{ article: ArticleRow; demotion: SlotDemotionResult }> {
   const sb = getSupabase();
   const payloadWithTimestamp: TablesInsert<'articles'> = {
     ...params.payload,
@@ -177,15 +273,16 @@ export async function saveArticleWithExclusivity(params: {
     : await sb.from('articles').insert({ ...payloadWithTimestamp, author_id: params.userId }).select('*').single();
   if (error) throw error;
 
-  const demoted = await demoteConflictingPublishedSlots(saved);
-  return { article: saved, demoted };
+  const demotion = await demoteConflictingPublishedSlots(saved, params.heroMainDemotionTarget ?? 'hero_left');
+  return { article: saved, demotion };
 }
 
 /** Updates an article's status and enforces exclusive hero slot demotion when publishing. */
 export async function updateArticleStatusWithExclusivity(
   row: ArticleRow,
-  status: ArticleRow['status']
-): Promise<{ article: ArticleRow; demoted: ArticleRow[] }> {
+  status: ArticleRow['status'],
+  heroMainDemotionTarget: HeroMainDemotionTarget = 'hero_left'
+): Promise<{ article: ArticleRow; demotion: SlotDemotionResult }> {
   const patch: Partial<ArticleRow> = {
     status,
     updated_at: new Date().toISOString(),
@@ -200,8 +297,8 @@ export async function updateArticleStatusWithExclusivity(
     .single();
   if (error) throw error;
 
-  const demoted = await demoteConflictingPublishedSlots(saved);
-  return { article: saved, demoted };
+  const demotion = await demoteConflictingPublishedSlots(saved, heroMainDemotionTarget);
+  return { article: saved, demotion };
 }
 
 /** Keeps the newest published story in `slot` for `viewEdition` and demotes older duplicates to `hero_sub`. */

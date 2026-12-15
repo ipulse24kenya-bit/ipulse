@@ -14,6 +14,8 @@ import {
   type ArticleRow,
   type ExclusiveHeroSlot,
   type FrontPageEdition,
+  type HeroMainDemotionTarget,
+  type SlotDemotionResult,
 } from '../../lib/supabase/adminQueries';
 import { NAV_CATEGORIES } from '../../lib/categories';
 import { slugify } from '../../lib/slug';
@@ -47,17 +49,24 @@ const PLACEMENT_SHORT_LABEL: Record<string, string> = {
   hero_left: EXCLUSIVE_SLOT_META.hero_left.label,
   hero_sub: 'Hero Sub',
   hero_right: EXCLUSIVE_SLOT_META.hero_right.label,
-  feed: 'Feed',
+  feed: 'Standard Feed',
 };
 
-function formatSaveToast(article: ArticleRow, demoted: ArticleRow[]): string {
+function formatSaveToast(article: ArticleRow, demotion: SlotDemotionResult): string {
   if (article.status === 'published') {
     const slotName = PLACEMENT_SHORT_LABEL[article.placement] ?? article.placement;
+    const targetName = PLACEMENT_SHORT_LABEL[demotion.demotedTo] ?? demotion.demotedTo;
+    const { demoted, cascadedToFeed } = demotion;
+
     if (demoted.length === 1) {
-      return `"${article.title}" is now live in ${slotName}. "${demoted[0].title}" was moved to Hero Sub.`;
+      const cascadeNote =
+        cascadedToFeed.length > 0
+          ? `, and "${cascadedToFeed[0].title}"${cascadedToFeed.length > 1 ? ` (+${cascadedToFeed.length - 1})` : ''} moved to Standard Feed`
+          : '';
+      return `"${article.title}" is now live in ${slotName}. "${demoted[0].title}" moved to ${targetName}${cascadeNote}.`;
     }
     if (demoted.length > 1) {
-      return `"${article.title}" is now live in ${slotName}. Moved "${demoted[0].title}" and ${demoted.length - 1} other ${demoted.length - 1 === 1 ? 'story' : 'stories'} to Hero Sub.`;
+      return `"${article.title}" is now live in ${slotName}. Moved "${demoted[0].title}" and ${demoted.length - 1} other ${demoted.length - 1 === 1 ? 'story' : 'stories'} to ${targetName}.`;
     }
     return `"${article.title}" is now live in ${slotName}.`;
   }
@@ -139,11 +148,11 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
   const setStatus = async (row: ArticleRow, status: ArticleRow['status']) => {
     setError('');
     try {
-      const { article, demoted } = await updateArticleStatusWithExclusivity(row, status);
+      const { article, demotion } = await updateArticleStatusWithExclusivity(row, status);
       refreshAll();
       setToast(
         status === 'published'
-          ? formatSaveToast(article, demoted)
+          ? formatSaveToast(article, demotion)
           : `Unpublished "${article.title}" (moved to draft).`
       );
     } catch (err) {
@@ -394,10 +403,10 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
           publishedRows={frontPageRows}
           userId={userId}
           onClose={() => setEditing(null)}
-          onSaved={({ article, demoted }) => {
+          onSaved={({ article, demotion }) => {
             setEditing(null);
             refreshAll();
-            setToast(formatSaveToast(article, demoted));
+            setToast(formatSaveToast(article, demotion));
           }}
         />
       )}
@@ -452,10 +461,11 @@ const ArticleEditor: React.FC<{
   publishedRows: ArticleRow[];
   userId: string;
   onClose: () => void;
-  onSaved: (result: { article: ArticleRow; demoted: ArticleRow[] }) => void;
+  onSaved: (result: { article: ArticleRow; demotion: SlotDemotionResult }) => void;
 }> = ({ article, publishedRows, userId, onClose, onSaved }) => {
   const [form, setForm] = useState<ArticleForm>(() => toForm(article));
   const [slugTouched, setSlugTouched] = useState(Boolean(article));
+  const [heroMainTarget, setHeroMainTarget] = useState<HeroMainDemotionTarget>('hero_left');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -473,6 +483,18 @@ const ArticleEditor: React.FC<{
         excludeId: article?.id ?? null,
       }),
     [publishedRows, form.placement, form.edition, article?.id]
+  );
+
+  const cascadedHeroLeft = useMemo(
+    () =>
+      form.placement === 'hero_main' && slotConflicts.length > 0
+        ? findSlotConflicts(publishedRows, {
+            placement: 'hero_left',
+            edition: slotConflicts[0].edition,
+            excludeId: article?.id ?? null,
+          }).filter((r) => r.id !== slotConflicts[0].id)
+        : [],
+    [publishedRows, form.placement, slotConflicts, article?.id]
   );
 
   const save = async (statusOverride?: string) => {
@@ -506,6 +528,7 @@ const ArticleEditor: React.FC<{
         articleId: article?.id ?? null,
         userId,
         payload,
+        heroMainDemotionTarget: heroMainTarget,
       });
       onSaved(result);
     } catch (err) {
@@ -591,31 +614,114 @@ const ArticleEditor: React.FC<{
         </Field>
       </div>
 
-      {isExclusiveHeroSlot(form.placement) && slotConflicts.length > 0 && form.status === 'published' && (
-        <Alert tone="warning">
-          {slotConflicts.length === 1 ? (
-            <>
-              Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> and move it to{' '}
-              <strong>Hero Sub</strong>.
-            </>
-          ) : (
-            <>
-              Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> (and{' '}
-              {slotConflicts.length - 1} other duplicate {slotConflicts.length - 1 === 1 ? 'story' : 'stories'}) and
-              move them to <strong>Hero Sub</strong>.
-            </>
-          )}
-        </Alert>
+      {form.placement === 'hero_main' && slotConflicts.length > 0 && (
+        <div
+          className={`rounded-xl border p-3 space-y-2.5 text-xs ${
+            form.status === 'published'
+              ? 'bg-amber-50 border-amber-200 text-amber-950'
+              : 'bg-blue-50 border-blue-200 text-blue-950'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600" />
+            <p className="leading-relaxed">
+              {form.status === 'published' ? (
+                <>
+                  Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> in{' '}
+                  <strong>Hero Main</strong>. Choose where the previous lead should go:
+                </>
+              ) : (
+                <>
+                  Saving as {form.status} won’t disturb the live front page. If you publish into{' '}
+                  <strong>Hero Main</strong>, choose where <strong>"{slotConflicts[0].title}"</strong> should go:
+                </>
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-1.5 pl-6">
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="heroMainDemotionTarget"
+                value="hero_left"
+                checked={heroMainTarget === 'hero_left'}
+                onChange={() => setHeroMainTarget('hero_left')}
+                className="mt-0.5 accent-[#D90429]"
+              />
+              <span>
+                <strong className="font-bold">Move previous lead to Hero Left</strong>{' '}
+                <span className="text-[11px] opacity-80">(Default)</span>
+                {cascadedHeroLeft.length > 0 && (
+                  <span className="block text-[11px] opacity-80">
+                    Automatically moves current Hero Left (“{cascadedHeroLeft[0].title}”) to Standard Feed.
+                  </span>
+                )}
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="heroMainDemotionTarget"
+                value="hero_sub"
+                checked={heroMainTarget === 'hero_sub'}
+                onChange={() => setHeroMainTarget('hero_sub')}
+                className="mt-0.5 accent-[#D90429]"
+              />
+              <span>
+                <strong className="font-bold">Move previous lead to Hero Sub</strong>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="heroMainDemotionTarget"
+                value="feed"
+                checked={heroMainTarget === 'feed'}
+                onChange={() => setHeroMainTarget('feed')}
+                className="mt-0.5 accent-[#D90429]"
+              />
+              <span>
+                <strong className="font-bold">Move previous lead to Standard Feed</strong>
+              </span>
+            </label>
+          </div>
+        </div>
       )}
 
-      {isExclusiveHeroSlot(form.placement) && slotConflicts.length > 0 && form.status !== 'published' && (
-        <Alert tone="info">
-          Saving as {form.status} won’t change the live front page. Publishing here will replace{' '}
-          <strong>"{slotConflicts[0].title}"</strong>
-          {slotConflicts.length > 1 ? ` (+${slotConflicts.length - 1} more)` : ''} and move{' '}
-          {slotConflicts.length > 1 ? 'them' : 'it'} to <strong>Hero Sub</strong>.
-        </Alert>
-      )}
+      {form.placement !== 'hero_main' &&
+        isExclusiveHeroSlot(form.placement) &&
+        slotConflicts.length > 0 &&
+        form.status === 'published' && (
+          <Alert tone="warning">
+            {slotConflicts.length === 1 ? (
+              <>
+                Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> and move it to{' '}
+                <strong>Hero Sub</strong>.
+              </>
+            ) : (
+              <>
+                Publishing here will replace <strong>"{slotConflicts[0].title}"</strong> (and{' '}
+                {slotConflicts.length - 1} other duplicate {slotConflicts.length - 1 === 1 ? 'story' : 'stories'}) and
+                move them to <strong>Hero Sub</strong>.
+              </>
+            )}
+          </Alert>
+        )}
+
+      {form.placement !== 'hero_main' &&
+        isExclusiveHeroSlot(form.placement) &&
+        slotConflicts.length > 0 &&
+        form.status !== 'published' && (
+          <Alert tone="info">
+            Saving as {form.status} won’t change the live front page. Publishing here will replace{' '}
+            <strong>"{slotConflicts[0].title}"</strong>
+            {slotConflicts.length > 1 ? ` (+${slotConflicts.length - 1} more)` : ''} and move{' '}
+            {slotConflicts.length > 1 ? 'them' : 'it'} to <strong>Hero Sub</strong>.
+          </Alert>
+        )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Field label="Author name">

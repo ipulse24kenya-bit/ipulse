@@ -141,23 +141,18 @@ export async function fetchArticleBySlug(slug: string): Promise<Article | null> 
   return data ? mapArticle(data) : null;
 }
 
-/**
- * Related stories: newest in the same category, backfilled with the newest stories
- * in the same edition when the category has fewer than `limit`.
- */
+/** Strict same-category related stories, newest first (no cross-category backfilling). */
 export async function fetchRelatedArticles({
   articleId,
   category,
-  edition,
   limit = 4,
 }: {
   articleId: string;
   category: string;
-  edition: Edition;
+  edition?: Edition;
   limit?: number;
 }): Promise<Article[]> {
-  const sb = getSupabase();
-  const { data, error } = await sb
+  const { data, error } = await getSupabase()
     .from('articles')
     .select('*')
     .eq('status', 'published')
@@ -166,29 +161,7 @@ export async function fetchRelatedArticles({
     .order('published_at', { ascending: false })
     .limit(limit);
   if (error) throw error;
-  const related = data.map(mapArticle);
-  if (related.length >= limit) return related;
-
-  let backfill = sb
-    .from('articles')
-    .select('*')
-    .eq('status', 'published')
-    .neq('id', articleId)
-    .order('published_at', { ascending: false })
-    .limit(limit * 2);
-  const editions = editionsFor(edition);
-  if (editions) backfill = backfill.in('edition', editions);
-  const { data: extra, error: extraError } = await backfill;
-  if (extraError) return related;
-
-  const seen = new Set(related.map((a) => a.id));
-  for (const row of extra) {
-    if (related.length >= limit) break;
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
-    related.push(mapArticle(row));
-  }
-  return related;
+  return data.map(mapArticle);
 }
 
 /** Published articles in one category (all editions), newest first — powers the navbar category tabs. */
