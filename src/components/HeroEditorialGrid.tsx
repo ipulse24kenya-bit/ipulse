@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Clock, Share2, Bookmark, Flame, ArrowUpRight } from 'lucide-react';
+import { Clock, Share2, Bookmark, Flame, Zap, ArrowUpRight } from 'lucide-react';
 import { Article, Edition, AdUnit, AdSlotState, ArticlePlacement } from '../types';
 import { AdSlot } from './AdSlot';
 
@@ -21,7 +21,7 @@ function fillHeroSlots(articles: Article[], autoFill: boolean): Record<HeroSlot,
     used.add(a.id);
   };
 
-  const main = articles.find((a) => a.placement === 'hero_main') ?? articles[0];
+  const main = articles.find((a) => a.isBreaking) ?? articles.find((a) => a.placement === 'hero_main') ?? articles[0];
   if (main) take('hero_main', main);
 
   for (const slot of SLOT_ORDER.slice(1)) {
@@ -135,8 +135,19 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
 
             {/* Overlaid Editorial Content */}
             <div className="absolute inset-0 flex flex-col justify-end p-4 sm:p-6 text-white pointer-events-none">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="bg-[#D90429] text-white text-[11px] sm:text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded shadow-sm">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                {heroStory.isBreaking && (
+                  <span className="inline-flex items-center gap-1 bg-[#D90429] text-white text-[11px] sm:text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded shadow-md ring-2 ring-white/30">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
+                    <Zap className="w-3 h-3 fill-current" />
+                    BREAKING
+                  </span>
+                )}
+                <span
+                  className={`${
+                    heroStory.isBreaking ? 'bg-black/65 border border-white/25' : 'bg-[#D90429]'
+                  } text-white text-[11px] sm:text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded shadow-sm`}
+                >
                   {heroStory.category}
                 </span>
                 <span className="text-[11px] sm:text-xs text-gray-300 font-medium flex items-center gap-1">

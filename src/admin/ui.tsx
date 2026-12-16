@@ -5,6 +5,8 @@ import { Loader2, Upload, X, AlertCircle, AlertTriangle, CheckCircle2, Info, Tra
 import type { ImageSpec } from '../lib/advertising';
 import { evaluateImageQuality, readImageDimensions, uploadImage, type ImageBucket, type ImageDimensions } from './storage';
 import { ImageCropModal } from './ImageCropModal';
+import { PdfPagePickerModal } from './PdfPagePickerModal';
+import { isPdfFile, loadPdfDocument, renderPdfPageToFile, type LoadedPdf } from '../lib/pdfToImage';
 
 /* ---------- Layout ---------- */
 
@@ -267,13 +269,31 @@ export const ImageField: React.FC<{
 }> = ({ label, value, onChange, bucket, folder, hint, previewClassName, spec, enableCropEditor = false }) => {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [convertingPdf, setConvertingPdf] = useState(false);
   const [error, setError] = useState('');
   const [dims, setDims] = useState<ImageDimensions | null>(null);
   const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
+  const [pendingPdf, setPendingPdf] = useState<LoadedPdf | null>(null);
 
   useEffect(() => {
     if (!value) setDims(null);
   }, [value]);
+
+  useEffect(() => {
+    return () => {
+      pendingPdf?.destroy().catch(() => {});
+    };
+  }, [pendingPdf]);
+
+  const routeImageFile = async (file: File) => {
+    if (enableCropEditor) {
+      setError('');
+      setPendingCropFile(file);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    await performUpload(file);
+  };
 
   const performUpload = async (file: File) => {
     setError('');
@@ -293,13 +313,29 @@ export const ImageField: React.FC<{
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
-    if (enableCropEditor) {
+    if (isPdfFile(file)) {
       setError('');
-      setPendingCropFile(file);
-      if (fileRef.current) fileRef.current.value = '';
+      setConvertingPdf(true);
+      try {
+        const loaded = await loadPdfDocument(file);
+        if (loaded.numPages <= 1) {
+          const converted = await renderPdfPageToFile(loaded.pdf, 1, file.name);
+          await loaded.destroy();
+          setConvertingPdf(false);
+          await routeImageFile(converted);
+        } else {
+          setConvertingPdf(false);
+          setPendingPdf(loaded);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not convert PDF.');
+        setConvertingPdf(false);
+      } finally {
+        if (fileRef.current) fileRef.current.value = '';
+      }
       return;
     }
-    await performUpload(file);
+    await routeImageFile(file);
   };
 
   const warnings = dims && spec ? evaluateImageQuality(dims, spec) : [];
@@ -324,18 +360,29 @@ export const ImageField: React.FC<{
             placeholder="https://… or upload"
             className={inputClass}
           />
-          <Button type="button" variant="secondary" loading={uploading} onClick={() => fileRef.current?.click()}>
-            {!uploading && <Upload className="w-3.5 h-3.5" />}
-            Upload
+          <Button
+            type="button"
+            variant="secondary"
+            loading={uploading || convertingPdf}
+            onClick={() => fileRef.current?.click()}
+          >
+            {!uploading && !convertingPdf && <Upload className="w-3.5 h-3.5" />}
+            {convertingPdf ? 'Converting PDF…' : 'Upload'}
           </Button>
           <input
             ref={fileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,.pdf"
             className="hidden"
             onChange={(e) => handleFile(e.target.files?.[0])}
           />
         </div>
+        {convertingPdf && (
+          <p className="text-[11px] font-medium text-gray-600 flex items-center gap-1.5">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D90429]" />
+            Converting PDF to image…
+          </p>
+        )}
         {error && <Alert tone="error">{error}</Alert>}
         {warnings.map((w, i) => (
           <Alert key={i} tone="warning">
@@ -371,6 +418,28 @@ export const ImageField: React.FC<{
           </div>
         )}
       </div>
+      {pendingPdf && (
+        <PdfPagePickerModal
+          loadedPdf={pendingPdf}
+          onCancel={() => {
+            pendingPdf.destroy().catch(() => {});
+            setPendingPdf(null);
+          }}
+          onSelectPage={async (pageNo) => {
+            setConvertingPdf(true);
+            try {
+              const converted = await renderPdfPageToFile(pendingPdf.pdf, pageNo, pendingPdf.originalName);
+              await pendingPdf.destroy();
+              setPendingPdf(null);
+              setConvertingPdf(false);
+              await routeImageFile(converted);
+            } catch (err) {
+              setConvertingPdf(false);
+              throw err;
+            }
+          }}
+        />
+      )}
       {pendingCropFile && (
         <ImageCropModal
           file={pendingCropFile}

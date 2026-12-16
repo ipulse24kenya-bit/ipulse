@@ -5,7 +5,7 @@ import {
   X,
   Search,
   Headphones,
-  Zap,
+  Flame,
   DollarSign,
   ChevronDown,
   Bookmark,
@@ -51,7 +51,7 @@ const WatchButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
   <button
     onClick={onClick}
     aria-label="Watch"
-    className="shrink-0 flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors whitespace-nowrap"
+    className="shrink-0 flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1 2xl:px-3 2xl:py-1.5 rounded-full text-[11px] 2xl:text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors whitespace-nowrap"
   >
     <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
     <span className="hidden sm:inline">Watch</span>
@@ -63,7 +63,7 @@ const ListenButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
   <button
     onClick={onClick}
     aria-label="Listen"
-    className="shrink-0 flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors whitespace-nowrap"
+    className="shrink-0 flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1 2xl:px-3 2xl:py-1.5 rounded-full text-[11px] 2xl:text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 transition-colors whitespace-nowrap"
   >
     <Headphones className="w-3.5 h-3.5 text-[#D90429]" />
     <span className="hidden sm:inline">Listen</span>
@@ -141,6 +141,16 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   const isSignedIn = account.status === 'signed_in';
+
+  const tickerBase = React.useMemo(() => {
+    if (TICKER_HEADLINES.length === 0) return [];
+    const base = [...TICKER_HEADLINES];
+    while (base.length < 6) {
+      base.push(...TICKER_HEADLINES);
+    }
+    return base;
+  }, [TICKER_HEADLINES]);
+  const tickerDurationSeconds = Math.max(24, Math.min(40, Math.round(tickerBase.length * 4)));
   const isReader = isSignedIn && !account.isStaff;
   const alertsOn = account.profile?.newsletter_opt_in ?? false;
 
@@ -196,9 +206,9 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* 2. MAIN NAV BAR */}
       {/* Left + right blocks never shrink; only the middle nav strip gives way (and scrolls) so actions are never clipped. */}
-      <div className="max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center gap-1 sm:gap-3">
+      <div className="max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-3 sm:px-5 lg:px-5 xl:px-6 2xl:px-8 h-14 sm:h-16 flex items-center gap-1 sm:gap-2 lg:gap-2.5 2xl:gap-3">
         {/* Left: Mobile hamburger + Brand Logo + Quick Edition Switcher */}
-        <div className="flex items-center gap-1.5 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 2xl:gap-4 shrink-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="p-1 sm:p-1.5 -ml-1 text-gray-700 hover:text-black hover:bg-gray-100 rounded-md focus:outline-none"
@@ -224,10 +234,10 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
 
           {/* SEGMENTED EDITION QUICK TOGGLE PILL [ 🇰🇪 Kenya | 🌍 International ] */}
-          <div className="inline-flex items-center p-0.5 bg-gray-100 border border-gray-200 rounded-full shadow-inner text-xs font-semibold sm:ml-2">
+          <div className="inline-flex items-center p-0.5 bg-gray-100 border border-gray-200 rounded-full shadow-inner text-xs font-semibold sm:ml-1 2xl:ml-2">
             <button
               onClick={() => onSelectEdition('kenya')}
-              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full transition-all text-[11px] sm:text-xs ${
+              className={`flex items-center gap-1 px-2 2xl:px-2.5 py-1 rounded-full transition-all text-[11px] 2xl:text-xs ${
                 currentEdition === 'kenya'
                   ? 'bg-white text-gray-900 shadow-sm font-bold'
                   : 'text-gray-500 hover:text-gray-900'
@@ -239,7 +249,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={() => onSelectEdition('international')}
-              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full transition-all text-[11px] sm:text-xs ${
+              className={`flex items-center gap-1 px-2 2xl:px-2.5 py-1 rounded-full transition-all text-[11px] 2xl:text-xs ${
                 currentEdition === 'international'
                   ? 'bg-white text-gray-900 shadow-sm font-bold'
                   : 'text-gray-500 hover:text-gray-900'
@@ -254,10 +264,10 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Center (lg+): categories + Watch + Listen. Takes the leftover width and scrolls sideways
             (hidden scrollbar) when it can't fit, instead of pushing the right-hand actions off-screen. */}
-        <nav aria-label="Sections" className="hidden lg:flex min-w-0 flex-1 items-center gap-3 xl:gap-4">
+        <nav aria-label="Sections" className="hidden lg:flex min-w-0 flex-1 items-center gap-2 xl:gap-2.5 2xl:gap-4">
           <div
             ref={catStripRef}
-            className="min-w-0 flex-1 flex items-center gap-3 xl:gap-4 overflow-x-auto no-scrollbar text-xs xl:text-sm font-semibold text-gray-700 px-1"
+            className="min-w-0 flex-1 flex items-center gap-2.5 xl:gap-3 2xl:gap-4 overflow-x-auto no-scrollbar text-xs 2xl:text-sm font-semibold text-gray-700 px-1"
             style={
               catStripFade
                 ? { maskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)', WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)' }
@@ -282,7 +292,7 @@ export const Header: React.FC<HeaderProps> = ({
             );
           })}
           </div>
-          <div className="shrink-0 flex items-center gap-2">
+          <div className="shrink-0 flex items-center gap-1.5 2xl:gap-2">
             <span className="w-px h-5 bg-gray-200" aria-hidden="true" />
             <WatchButton onClick={onToggleWatch} />
             <ListenButton onClick={onToggleListen} />
@@ -293,7 +303,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex-1 lg:hidden" aria-hidden="true" />
 
         {/* Right: Search, Dashboard & account (Watch/Listen live here only below lg) */}
-        <div data-header-actions className="flex items-center gap-1 sm:gap-2 xl:gap-3 shrink-0">
+        <div data-header-actions className="flex items-center gap-1 sm:gap-1.5 xl:gap-2 2xl:gap-3 shrink-0">
           <div className="flex items-center gap-1 sm:gap-2 lg:hidden">
             <WatchButton onClick={onToggleWatch} />
             <ListenButton onClick={onToggleListen} />
@@ -323,7 +333,7 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={onOpenDashboard}
                   aria-label="Dashboard"
                   title="Newsroom Dashboard"
-                  className="hidden sm:inline-flex items-center gap-1.5 p-2 xl:px-3.5 xl:py-1.5 text-xs font-bold text-white bg-gray-900 rounded-full hover:bg-black transition-colors whitespace-nowrap"
+                  className="hidden sm:inline-flex items-center gap-1.5 p-1.5 sm:p-2 xl:px-2.5 xl:py-1.5 2xl:px-3.5 text-xs font-bold text-white bg-gray-900 rounded-full hover:bg-black transition-colors whitespace-nowrap"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5" />
                   <span className="hidden xl:inline">Dashboard</span>
@@ -335,12 +345,12 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
                   aria-label="Account menu"
-                  className="inline-flex items-center gap-1.5 p-0.5 xl:pr-3 rounded-full border border-gray-300 hover:bg-gray-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 p-0.5 xl:pr-2 2xl:pr-3 rounded-full border border-gray-300 hover:bg-gray-50 transition-colors"
                 >
                   <span className="w-7 h-7 rounded-full bg-[#D90429] text-white text-[11px] font-black flex items-center justify-center shrink-0">
                     {account.initials}
                   </span>
-                  <span className="hidden xl:inline text-xs font-bold text-gray-800 max-w-[96px] truncate">{account.displayName}</span>
+                  <span className="hidden xl:inline text-xs font-bold text-gray-800 max-w-[72px] 2xl:max-w-[104px] truncate">{account.displayName}</span>
                   <ChevronDown className="hidden xl:block w-3.5 h-3.5 text-gray-500" />
                 </button>
 
@@ -432,21 +442,24 @@ export const Header: React.FC<HeaderProps> = ({
         })}
       </div>
 
-      {/* 4. COMPACT BREAKING NEWS TICKER BAR (hidden when no breaking headlines exist) */}
-      {TICKER_HEADLINES.length > 0 && (
+      {/* 4. COMPACT TRENDING TICKER BAR (hidden when no headlines exist) */}
+      {tickerBase.length > 0 && (
         <div className="bg-gray-50 border-t border-gray-200 flex items-stretch overflow-hidden text-xs">
-          {/* Solid Red Breaking Badge */}
+          {/* Solid Red Trending Badge */}
           <div className="bg-[#D90429] text-white text-[11px] font-extrabold px-3 sm:px-4 py-1.5 uppercase tracking-wider flex items-center gap-1.5 flex-shrink-0 shadow-sm z-10">
-            <Zap className="w-3.5 h-3.5 fill-current" />
-            <span>BREAKING</span>
+            <Flame className="w-3.5 h-3.5 fill-current" />
+            <span>TRENDING</span>
           </div>
 
-          {/* Scrolling Ticker Line (slower speed, pauses on hover) */}
+          {/* Scrolling Ticker Line (lively smooth speed, seamless infinite loop, pauses on hover) */}
           <div className="overflow-hidden relative flex-1 flex items-center py-1.5">
-            <div className="flex animate-ticker ticker-track whitespace-nowrap text-gray-700 font-medium">
-              {TICKER_HEADLINES.concat(TICKER_HEADLINES).map((item, idx) => (
-                <span 
-                  key={idx} 
+            <div
+              className="flex w-max animate-ticker ticker-track whitespace-nowrap text-gray-700 font-medium"
+              style={{ animationDuration: `${tickerDurationSeconds}s` }}
+            >
+              {tickerBase.concat(tickerBase).map((item, idx) => (
+                <span
+                  key={idx}
                   onClick={() => onArticleClick && onArticleClick(item)}
                   className="inline-flex items-center mx-3 cursor-pointer hover:text-[#D90429] hover:underline transition-colors"
                 >

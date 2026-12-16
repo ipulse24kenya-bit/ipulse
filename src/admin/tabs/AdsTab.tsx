@@ -357,7 +357,7 @@ const SlotEditor: React.FC<{ slot: SlotRow; onClose: () => void; onSaved: () => 
                   bucket="ad-creatives"
                   folder={slot.slot_key}
                   spec={spec?.desktop}
-                  hint="High-resolution PNG/JPG/WebP up to 10 MB preserved without aggressive compression."
+                  hint="High-resolution PNG/JPG/WebP/PDF up to 10 MB preserved without aggressive compression."
                   previewClassName={spec ? `${spec.desktop.aspectClass} !max-w-md` : undefined}
                 />
                 {slot.slot_key !== 'promo_popup' && (

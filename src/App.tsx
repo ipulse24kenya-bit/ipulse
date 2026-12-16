@@ -78,9 +78,21 @@ export function App() {
     isMediaLoading,
   } = useHomeData(currentEdition);
 
+  // Active breaking story overrides Hero Main — exclude it from the Kenya/World grids so it never duplicates.
+  const activeBreakingHeroId = useMemo(
+    () => heroArticles.find((a) => a.isBreaking)?.id ?? null,
+    [heroArticles]
+  );
+
   // Kenya track: kenya + both editions; International track: international only (avoids duplicates side by side).
-  const kenyaFeed = useMemo(() => feedArticles.filter(a => a.edition !== 'international'), [feedArticles]);
-  const globalFeed = useMemo(() => feedArticles.filter(a => a.edition === 'international'), [feedArticles]);
+  const kenyaFeed = useMemo(
+    () => feedArticles.filter((a) => a.edition !== 'international' && a.id !== activeBreakingHeroId),
+    [feedArticles, activeBreakingHeroId]
+  );
+  const globalFeed = useMemo(
+    () => feedArticles.filter((a) => a.edition === 'international' && a.id !== activeBreakingHeroId),
+    [feedArticles, activeBreakingHeroId]
+  );
 
   // Every story currently loaded (deduped) — used for ticker lookups and offline search fallback.
   const loadedArticles = useMemo(() => {
@@ -89,13 +101,29 @@ export function App() {
     return [...byId.values()];
   }, [heroArticles, feedArticles, trendingArticles, breakingArticles]);
 
-  // Breaking news ticker: current-edition breaking stories first (hidden cleanly if none exist).
+  // TRENDING ticker: live trending + published stories (current edition prioritized), no stale hardcoded copy when live data exists.
   const editionTicker = useMemo(() => {
-    if (breakingArticles.length === 0) return tickerHeadlines;
     const matches = (a: Article) => a.edition === currentEdition || a.edition === 'both';
-    const ordered = [...breakingArticles.filter(matches), ...breakingArticles.filter((a) => !matches(a))];
-    return ordered.map((a) => a.title);
-  }, [breakingArticles, tickerHeadlines, currentEdition]);
+    const seenIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    const titles: string[] = [];
+    const addList = (list: Article[]) => {
+      const ordered = [...list.filter(matches), ...list.filter((a) => !matches(a))];
+      for (const a of ordered) {
+        if (seenIds.has(a.id) || seenTitles.has(a.title)) continue;
+        seenIds.add(a.id);
+        seenTitles.add(a.title);
+        titles.push(a.title);
+        if (titles.length >= 10) return;
+      }
+    };
+    addList(trendingArticles);
+    if (titles.length < 10) addList(breakingArticles);
+    if (titles.length < 10) addList(heroArticles);
+    if (titles.length < 10) addList(feedArticles);
+    if (titles.length > 0) return titles;
+    return tickerHeadlines;
+  }, [trendingArticles, breakingArticles, heroArticles, feedArticles, tickerHeadlines, currentEdition]);
 
   // Monetization Presentation Mode
   const [isMonetizationMode, setIsMonetizationMode] = useState<boolean>(false);

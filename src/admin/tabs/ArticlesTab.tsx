@@ -327,7 +327,12 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
                   <span className="text-xs font-bold text-gray-900">{slot.label}</span>
                   <span className="text-[11px] text-gray-400 ml-1.5">{slot.subtitle}</span>
                 </div>
-                {slot.duplicates.length > 0 ? (
+                {slot.isBreakingOverride ? (
+                  <Badge tone="red">
+                    <Zap className="w-2.5 h-2.5 mr-0.5 fill-current" />
+                    Breaking override
+                  </Badge>
+                ) : slot.duplicates.length > 0 ? (
                   <Badge tone="amber">
                     <AlertTriangle className="w-2.5 h-2.5 mr-0.5" />
                     {slot.pinnedCount} in slot
@@ -661,7 +666,7 @@ const ArticleEditor: React.FC<{
         folder="articles"
         spec={ARTICLE_COVER_SPEC}
         enableCropEditor
-        hint="JPG/PNG/WebP up to 10 MB — includes optional 16:9 crop, enhance & corner badge editor."
+        hint="JPG, PNG, WebP, or PDF up to 10 MB — includes optional 16:9 crop, enhance & corner badge editor."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -809,6 +814,12 @@ const ArticleEditor: React.FC<{
         <Toggle checked={form.is_trending} onChange={(v) => set('is_trending', v)} label="Trending (ticker)" />
         <Toggle checked={form.is_breaking} onChange={(v) => set('is_breaking', v)} label="Breaking news" />
       </div>
+      {form.is_breaking && (
+        <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          While Breaking news is enabled on a published story, it takes over <strong>Hero Main</strong> with a red{' '}
+          <strong>BREAKING</strong> badge. Turning it off restores the pinned Hero Main story.
+        </p>
+      )}
     </Drawer>
   );
 };

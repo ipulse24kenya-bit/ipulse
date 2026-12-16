@@ -56,6 +56,7 @@ export interface ResolvedFrontPageSlot {
   label: string;
   subtitle: string;
   article: ArticleRow | null;
+  isBreakingOverride: boolean;
   isAutoFilled: boolean;
   pinnedCount: number;
   duplicates: ArticleRow[];
@@ -85,7 +86,8 @@ export function resolveFrontPageSlots(
     used.add(row.id);
   };
 
-  const main = editionRows.find((r) => r.placement === 'hero_main') ?? editionRows[0];
+  const breakingMain = editionRows.find((r) => r.is_breaking);
+  const main = breakingMain ?? editionRows.find((r) => r.placement === 'hero_main') ?? editionRows[0];
   if (main) take('hero_main', main);
 
   for (const slot of HERO_SLOT_ORDER.slice(1)) {
@@ -105,11 +107,13 @@ export function resolveFrontPageSlots(
   return EXCLUSIVE_HERO_SLOTS.map((slot) => {
     const pinned = editionRows.filter((r) => r.placement === slot);
     const article = filled[slot][0] ?? null;
+    const isBreakingOverride = slot === 'hero_main' && Boolean(breakingMain);
     return {
       slot,
       ...EXCLUSIVE_SLOT_META[slot],
       article,
-      isAutoFilled: pinned.length === 0 && article !== null,
+      isBreakingOverride,
+      isAutoFilled: !isBreakingOverride && pinned.length === 0 && article !== null,
       pinnedCount: pinned.length,
       duplicates: pinned.slice(1),
     };
