@@ -45,3 +45,16 @@
 .wave-bar-3 { animation: waveBar 1.4s ease-in-out infinite 0.2s; }
 .wave-bar-4 { animation: waveBar 1.0s ease-in-out infinite 0.4s; }
 .wave-bar-5 { animation: waveBar 1.3s ease-in-out infinite 0.15s; }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -179,6 +179,8 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
       'FLEXIBLE CAMPAIGN DURATIONS',
       '- Daily campaigns (1–29 days): Prorated from the 30-day monthly rate (rounded to nearest KSh 100)',
       '- Monthly campaigns (1–6 months): Exact monthly multiple',
+      '',
+      'NOTE: All booking requests require manual editorial & ad-desk verification before going live.',
     ].join('\n');
     const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -513,6 +515,9 @@ export const AdPartnerModal: React.FC<AdPartnerModalProps> = ({ isOpen, onClose 
                 <span>Request {pkg.name} ({formatKes(totalKes)})</span>
               )}
             </button>
+            <p className="text-[11px] text-gray-500 text-center">
+              All booking requests are reviewed by our editorial and ad desk before going live.
+            </p>
           </form>
         )}
 

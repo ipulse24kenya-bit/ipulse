@@ -265,7 +265,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
         </div>
 
         {showSidebar && (
-          <aside aria-label="Sponsored sidebar" className="lg:col-span-3 lg:sticky lg:top-24 space-y-5">
+          <aside aria-label="Sponsored sidebar" className="lg:col-span-3 lg:sticky lg:top-24 self-start space-y-5">
             {showRail1 && sidebarAd1 && (
               <AdSlot
                 ad={sidebarAd1}

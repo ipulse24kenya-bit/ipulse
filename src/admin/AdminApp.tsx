@@ -89,9 +89,9 @@ export default function AdminApp() {
   if (status === 'signed_out' || !profile) return <AuthScreen auth={auth} />;
 
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-900 font-sans">
+    <div className="min-h-screen bg-gray-100 text-gray-900 font-sans print:bg-white">
       {/* Top bar */}
-      <header className="sticky top-0 z-40 bg-gray-950 text-white border-b border-gray-800">
+      <header className="sticky top-0 z-40 bg-gray-950 text-white border-b border-gray-800 print:hidden">
         <div className="max-w-[1400px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center select-none">
             <img
@@ -141,7 +141,7 @@ export default function AdminApp() {
         </nav>
       </header>
 
-      <main className="max-w-[1400px] mx-auto px-3 sm:px-6 py-6 overflow-x-hidden">
+      <main className="max-w-[1400px] mx-auto px-3 sm:px-6 py-6 overflow-x-hidden print:max-w-none print:p-0 print:overflow-visible">
         {currentTab === 'articles' && <ArticlesTab userId={profile.id} />}
         {currentTab === 'videos' && <VideosTab />}
         {currentTab === 'briefings' && <BriefingsTab />}

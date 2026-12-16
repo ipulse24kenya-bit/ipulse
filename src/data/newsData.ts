@@ -358,7 +358,7 @@ export const SAMPLE_ADS: Record<string, AdUnit> = {
     tagline: 'Sticky desktop visibility alongside the Kenya & World pulse.',
     ctaText: 'Book Rail Slot',
     ctaLink: '#',
-    cpm: 'KSh 50,000/mo',
+    cpm: 'KSh 40,000/mo',
     estimatedImpressions: '160,000 / day'
   },
   sidebarRail2: {
@@ -369,7 +369,7 @@ export const SAMPLE_ADS: Record<string, AdUnit> = {
     tagline: 'Crisp high-res placement in the right-hand editorial rail.',
     ctaText: 'Advertise Here',
     ctaLink: '#',
-    cpm: 'KSh 50,000/mo',
+    cpm: 'KSh 40,000/mo',
     estimatedImpressions: '140,000 / day'
   }
 };

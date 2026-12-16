@@ -121,3 +121,40 @@ export async function uploadImage(bucket: ImageBucket, file: File, folder: strin
   }
   return storage.getPublicUrl(path).data.publicUrl;
 }
+
+const ALLOWED_VIDEO_TYPES: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+};
+const MAX_VIDEO_BYTES = 5 * 1024 * 1024; // 5 MB strict cap to protect Supabase bandwidth
+
+/**
+ * Uploads a short compressed MP4/WebM ad creative (max 5 MB) to `ad-creatives`.
+ * Recommends <= 3 MB H.264 MP4 or external Cloudflare R2 CDN URLs for larger assets.
+ */
+export async function uploadAdVideo(file: File, folder: string): Promise<string> {
+  const ext = ALLOWED_VIDEO_TYPES[file.type];
+  if (!ext) throw new Error('Use an MP4 or WebM video file.');
+  if (file.size > MAX_VIDEO_BYTES) {
+    throw new Error(
+      `Video is ${(file.size / 1024 / 1024).toFixed(1)} MB — max upload is 5 MB (recommended ≤ 3 MB H.264 MP4, or host on Cloudflare R2 and paste the URL).`
+    );
+  }
+
+  const path = `${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const storage = getSupabase().storage.from('ad-creatives');
+  const { error } = await storage.upload(path, file, {
+    cacheControl: '31536000',
+    contentType: file.type,
+    upsert: false,
+  });
+  if (error) {
+    if (error.message.includes('row-level security')) {
+      throw new Error('Your role cannot upload to this folder.');
+    }
+    throw new Error(
+      `Upload failed: ${error.message}. Tip: host the .mp4 on Cloudflare R2 and paste the direct URL above.`
+    );
+  }
+  return storage.getPublicUrl(path).data.publicUrl;
+}

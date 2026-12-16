@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pencil, Phone, Mail, MessageCircle, Check, X, RotateCcw } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pencil, Phone, Mail, MessageCircle, Check, X, RotateCcw, Film, ImageIcon, Upload } from 'lucide-react';
 import { getSupabase } from '../../lib/supabase/client';
 import type { Tables, TablesUpdate } from '../../lib/supabase/database.types';
-import { SLOT_ORDER, SLOT_SPECS, formatKes } from '../../lib/advertising';
+import { SLOT_ORDER, SLOT_SPECS, formatKes, isVideoUrl, supportsVideoCreative } from '../../lib/advertising';
+import { uploadAdVideo } from '../storage';
 import {
   Alert, Badge, Button, Card, Drawer, Field, ImageField, SectionHeader,
   errorMessage, formatDateTime, fromLocalInput, inputClass, statusTone, toLocalInput,
@@ -78,13 +79,28 @@ const SlotsManager: React.FC = () => {
             </div>
             {slot.mode === 'direct' && (
               <div className="flex gap-3 items-center">
-                {(slot.desktop_image_url || slot.mobile_image_url) ? (
+                {isVideoUrl(slot.desktop_image_url) ? (
+                  slot.mobile_image_url && !isVideoUrl(slot.mobile_image_url) ? (
+                    <img src={slot.mobile_image_url} alt="" className="h-12 max-w-[120px] object-cover rounded border border-gray-200" />
+                  ) : (
+                    <video
+                      src={slot.desktop_image_url ?? undefined}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="h-12 max-w-[120px] object-cover rounded border border-gray-200 bg-gray-900"
+                    />
+                  )
+                ) : (slot.desktop_image_url || slot.mobile_image_url) ? (
                   <img src={slot.desktop_image_url || slot.mobile_image_url || ''} alt="" className="h-12 max-w-[180px] object-cover rounded border border-gray-200" />
                 ) : (
                   <span className="text-[11px] text-amber-600 font-semibold">No creative uploaded — placeholder will show.</span>
                 )}
                 <div className="text-[11px] text-gray-600 min-w-0">
-                  <p className="font-semibold truncate">{slot.sponsor_name || 'Unnamed sponsor'}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-semibold truncate">{slot.sponsor_name || 'Unnamed sponsor'}</p>
+                    {isVideoUrl(slot.desktop_image_url) && <Badge tone="blue">Video</Badge>}
+                  </div>
                   <p className="truncate text-gray-400">{slot.target_url || 'No link'}</p>
                 </div>
               </div>
@@ -118,6 +134,10 @@ const SlotsManager: React.FC = () => {
 };
 
 const SlotEditor: React.FC<{ slot: SlotRow; onClose: () => void; onSaved: () => void }> = ({ slot, onClose, onSaved }) => {
+  const canUseVideo = supportsVideoCreative(slot.slot_key);
+  const [mediaType, setMediaType] = useState<'image' | 'video'>(
+    canUseVideo && isVideoUrl(slot.desktop_image_url) ? 'video' : 'image'
+  );
   const [form, setForm] = useState({
     label: slot.label,
     mode: slot.mode,
@@ -130,13 +150,36 @@ const SlotEditor: React.FC<{ slot: SlotRow; onClose: () => void; onSaved: () => 
     ends_at: toLocalInput(slot.ends_at),
   });
   const [saving, setSaving] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoError, setVideoError] = useState('');
   const [error, setError] = useState('');
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+
+  const handleVideoFile = async (file: File | undefined) => {
+    if (!file) return;
+    setVideoError('');
+    setVideoUploading(true);
+    try {
+      const url = await uploadAdVideo(file, slot.slot_key);
+      set('desktop_image_url', url);
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Video upload failed.');
+    } finally {
+      setVideoUploading(false);
+      if (videoInputRef.current) videoInputRef.current.value = '';
+    }
+  };
 
   const save = async () => {
     setError('');
     if (form.mode === 'direct') {
-      if (!form.desktop_image_url && !form.mobile_image_url) return setError('Upload at least one creative for a direct sponsor.');
+      if (mediaType === 'video') {
+        if (!form.desktop_image_url.trim()) return setError('Paste or upload an MP4 / WebM video creative.');
+        if (!isVideoUrl(form.desktop_image_url)) return setError('Video creative URL must end in .mp4 or .webm.');
+      } else if (!form.desktop_image_url && !form.mobile_image_url) {
+        return setError('Upload at least one creative for a direct sponsor.');
+      }
       if (form.target_url && !/^https?:\/\/\S+$/i.test(form.target_url.trim())) return setError('Target URL must start with https://');
     }
     if (form.mode === 'adsense' && form.adsense_slot_id && !/^\d{6,20}$/.test(form.adsense_slot_id.trim())) {
@@ -219,26 +262,116 @@ const SlotEditor: React.FC<{ slot: SlotRow; onClose: () => void; onSaved: () => 
             <Field label="Click-through URL">
               <input type="url" value={form.target_url} onChange={(e) => set('target_url', e.target.value)} placeholder="https://sponsor.co.ke/campaign" className={inputClass} />
             </Field>
-            <ImageField
-              label="Desktop creative"
-              value={form.desktop_image_url}
-              onChange={(url) => set('desktop_image_url', url)}
-              bucket="ad-creatives"
-              folder={slot.slot_key}
-              spec={spec?.desktop}
-              hint="High-resolution PNG/JPG/WebP up to 10 MB preserved without aggressive compression."
-              previewClassName={spec ? `${spec.desktop.aspectClass} !max-w-md` : undefined}
-            />
-            {slot.slot_key !== 'promo_popup' && (
-              <ImageField
-                label="Mobile creative (optional)"
-                value={form.mobile_image_url}
-                onChange={(url) => set('mobile_image_url', url)}
-                bucket="ad-creatives"
-                folder={slot.slot_key}
-                spec={mobileSpec}
-                hint="Falls back to the desktop creative when empty."
-              />
+
+            {canUseVideo && (
+              <Field label="Creative Format">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMediaType('image')}
+                    className={`py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      mediaType === 'image' ? 'border-[#D90429] bg-red-50 text-[#D90429]' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" /> Image / GIF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaType('video')}
+                    className={`py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      mediaType === 'video' ? 'border-[#D90429] bg-red-50 text-[#D90429]' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                    }`}
+                  >
+                    <Film className="w-3.5 h-3.5" /> Video Ad (MP4 / WebM)
+                  </button>
+                </div>
+              </Field>
+            )}
+
+            {canUseVideo && mediaType === 'video' ? (
+              <>
+                <Field
+                  label="Video Creative (.mp4 / .webm)"
+                  hint="Paste a direct CDN .mp4/.webm URL (recommended: Cloudflare R2) or upload a short compressed video (max 5 MB; recommended ≤ 3 MB, H.264 MP4, 15–30s max)."
+                >
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={form.desktop_image_url}
+                        onChange={(e) => set('desktop_image_url', e.target.value)}
+                        placeholder="https://cdn.example.com/ad.mp4"
+                        className={inputClass}
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        loading={videoUploading}
+                        onClick={() => videoInputRef.current?.click()}
+                      >
+                        {!videoUploading && <Upload className="w-3.5 h-3.5" />}
+                        Upload Video
+                      </Button>
+                      <input
+                        ref={videoInputRef}
+                        type="file"
+                        accept="video/mp4,video/webm"
+                        className="hidden"
+                        onChange={(e) => handleVideoFile(e.target.files?.[0])}
+                      />
+                    </div>
+                    {videoError && <Alert tone="error">{videoError}</Alert>}
+                    {form.desktop_image_url && isVideoUrl(form.desktop_image_url) && (
+                      <div className={`relative w-full max-w-xs overflow-hidden rounded-lg bg-black border border-gray-200 ${spec?.desktop.aspectClass ?? 'aspect-[6/5]'}`}>
+                        <video
+                          key={form.desktop_image_url}
+                          src={form.desktop_image_url}
+                          poster={form.mobile_image_url && !isVideoUrl(form.mobile_image_url) ? form.mobile_image_url : undefined}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          controls
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </Field>
+                <ImageField
+                  label="Poster / Fallback Image (optional)"
+                  value={isVideoUrl(form.mobile_image_url) ? '' : form.mobile_image_url}
+                  onChange={(url) => set('mobile_image_url', url)}
+                  bucket="ad-creatives"
+                  folder={slot.slot_key}
+                  spec={spec?.desktop}
+                  hint="Shown before the video loads or if playback is paused."
+                />
+              </>
+            ) : (
+              <>
+                <ImageField
+                  label="Desktop creative"
+                  value={form.desktop_image_url}
+                  onChange={(url) => set('desktop_image_url', url)}
+                  bucket="ad-creatives"
+                  folder={slot.slot_key}
+                  spec={spec?.desktop}
+                  hint="High-resolution PNG/JPG/WebP up to 10 MB preserved without aggressive compression."
+                  previewClassName={spec ? `${spec.desktop.aspectClass} !max-w-md` : undefined}
+                />
+                {slot.slot_key !== 'promo_popup' && (
+                  <ImageField
+                    label="Mobile creative (optional)"
+                    value={form.mobile_image_url}
+                    onChange={(url) => set('mobile_image_url', url)}
+                    bucket="ad-creatives"
+                    folder={slot.slot_key}
+                    spec={mobileSpec}
+                    hint="Falls back to the desktop creative when empty."
+                  />
+                )}
+              </>
             )}
           </>
         );

@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
-import { ExternalLink, Sparkles, TrendingUp, HelpCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ExternalLink, TrendingUp, Volume2, VolumeX } from 'lucide-react';
 import { AdUnit, AdSlotConfig, AdSlotState } from '../types';
 import { ADSENSE_CLIENT_ID, ensureAdSenseScript, hasLiveCreative, pushAdSenseUnit } from '../lib/adsense';
-import { SHOW_TRAFFIC_ESTIMATES } from '../lib/advertising';
+import { SHOW_TRAFFIC_ESTIMATES, isVideoUrl } from '../lib/advertising';
 import { trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
 
 interface AdSlotProps {
@@ -40,10 +40,91 @@ const AdSenseUnit: React.FC<{ slotId: string; format: 'horizontal' | 'auto' }> =
   );
 };
 
-/** Direct-sold creative: responsive desktop/mobile image linking out to the sponsor. */
+/** Direct-sold video creative: pauses off-screen, muted autoplay with sound toggle. */
+const DirectVideoCreative: React.FC<{
+  slot: AdSlotConfig;
+  videoSrc: string;
+  posterSrc?: string;
+  mediaClassName: string;
+}> = ({ slot, videoSrc, posterSrc, mediaClassName }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [muted, setMuted] = useState(true);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.muted = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((e) => e.isIntersecting);
+        if (visible) el.play().catch(() => {});
+        else el.pause();
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [videoSrc]);
+
+  const videoEl = (
+    <video
+      ref={videoRef}
+      src={videoSrc}
+      poster={posterSrc}
+      autoPlay
+      muted={muted}
+      loop
+      playsInline
+      preload="metadata"
+      className={mediaClassName}
+    />
+  );
+
+  return (
+    <div className="relative">
+      {slot.targetUrl ? (
+        <a
+          href={slot.targetUrl}
+          target="_blank"
+          rel="noopener noreferrer sponsored"
+          onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label)}
+          className="block"
+        >
+          {videoEl}
+        </a>
+      ) : (
+        videoEl
+      )}
+      <button
+        type="button"
+        aria-label={muted ? 'Unmute ad video' : 'Mute ad video'}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMuted((m) => !m);
+        }}
+        className="absolute bottom-2 right-2 z-20 inline-flex items-center justify-center w-7 h-7 rounded-full bg-black/75 text-white hover:bg-black transition-colors"
+      >
+        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+      </button>
+    </div>
+  );
+};
+
+/** Direct-sold creative: responsive desktop/mobile image or video linking out to the sponsor. */
 const DirectCreative: React.FC<{ slot: AdSlotConfig; imageClassName: string }> = ({ slot, imageClassName }) => {
   const desktop = slot.desktopImageUrl || slot.mobileImageUrl || '';
   const mobile = slot.mobileImageUrl || slot.desktopImageUrl || '';
+
+  if (isVideoUrl(desktop) || isVideoUrl(mobile)) {
+    const videoSrc = isVideoUrl(desktop) ? desktop : mobile;
+    const posterSrc = !isVideoUrl(mobile) ? mobile : !isVideoUrl(desktop) ? desktop : undefined;
+    return <DirectVideoCreative slot={slot} videoSrc={videoSrc} posterSrc={posterSrc} mediaClassName={imageClassName} />;
+  }
+
   const alt = slot.sponsorName ? `Sponsored by ${slot.sponsorName}` : 'Sponsored';
 
   const picture = (
@@ -77,7 +158,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isLive = hasLiveCreative(slot);
-  const isHidden = slot === null || slot?.mode === 'hidden';
+  const isHidden = !isMonetizationMode && (slot === null || slot?.mode === 'hidden');
 
   useEffect(() => {
     const el = containerRef.current;
@@ -109,7 +190,11 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   const hasAdSense = isLive && slot?.mode === 'adsense';
 
   if (ad.slotType === 'leaderboard') {
-    const rateText = SHOW_TRAFFIC_ESTIMATES ? `${ad.cpm} • ${ad.estimatedImpressions}` : 'KSh 50,000/mo';
+    const rateText = SHOW_TRAFFIC_ESTIMATES
+      ? `${ad.cpm} • ${ad.estimatedImpressions}`
+      : ad.cpm.startsWith('KSh')
+        ? ad.cpm
+        : 'KSh 50,000/mo';
     return (
       <div
         ref={containerRef}
@@ -188,7 +273,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
 
   if (ad.slotType === 'sidebar-banner') {
     const aspectClass = variant === 'half-page' ? 'aspect-[6/5] lg:aspect-[1/2]' : 'aspect-[6/5]';
-    const rateText = SHOW_TRAFFIC_ESTIMATES ? ad.cpm : 'KSh 50,000/mo';
+    const rateText = SHOW_TRAFFIC_ESTIMATES ? ad.cpm : 'KSh 40,000/mo';
     return (
       <div
         ref={containerRef}
@@ -224,7 +309,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
               <p className="text-xs text-gray-300 leading-relaxed">{ad.tagline}</p>
             </div>
             <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-emerald-400">KSh 50,000 / mo</span>
+              <span className="text-[11px] font-semibold text-emerald-400">KSh 40,000 / mo</span>
               <button
                 onClick={onOpenAdvertiseModal}
                 className="bg-[#D90429] hover:bg-red-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-full inline-flex items-center gap-1 transition-transform active:scale-95"

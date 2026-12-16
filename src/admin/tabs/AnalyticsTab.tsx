@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Download, Eye, MousePointerClick, Newspaper, RefreshCw, Users } from 'lucide-react';
+import { BarChart3, Download, Eye, FileDown, MousePointerClick, Newspaper, RefreshCw, Users } from 'lucide-react';
 import { getSupabase } from '../../lib/supabase/client';
 import { SLOT_ORDER } from '../../lib/advertising';
 import { isMissingAnalyticsTableError } from '../../lib/analytics';
+import { PUBLISHER } from '../../lib/trustPages';
 import { Alert, Badge, Button, Card, SectionHeader, errorMessage, inputClass } from '../ui';
 
 type Timeframe = 'today' | '7d' | '30d' | '6m';
@@ -21,6 +22,17 @@ interface AdEventRow {
   event_type: string;
   session_hash: string;
   created_at: string;
+}
+
+interface BreakdownBar {
+  label: string;
+  count: number;
+  pct: number;
+}
+
+interface GeoPlatformBreakdown {
+  countries: BreakdownBar[];
+  platforms: BreakdownBar[];
 }
 
 const TIMEFRAMES: { key: Timeframe; label: string }[] = [
@@ -65,6 +77,45 @@ function csvCell(v: string | number): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+function buildBars(counts: Map<string, number>, limit = 6): BreakdownBar[] {
+  const total = [...counts.values()].reduce((acc, n) => acc + n, 0);
+  if (total <= 0) return [];
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([label, count]) => ({
+      label,
+      count,
+      pct: Math.round((count / total) * 1000) / 10,
+    }));
+}
+
+/** Optional probe for future geo/platform columns (`009` migration); returns null silently when absent. */
+async function fetchGeoPlatformBreakdown(sinceIso: string): Promise<GeoPlatformBreakdown | null> {
+  try {
+    const { data, error } = await getSupabase()
+      .from('page_views')
+      .select('country, platform' as never)
+      .gte('created_at', sinceIso)
+      .limit(5000);
+    if (error || !Array.isArray(data)) return null;
+
+    const countryCounts = new Map<string, number>();
+    const platformCounts = new Map<string, number>();
+    for (const row of data as Array<{ country?: string | null; platform?: string | null }>) {
+      if (row.country) countryCounts.set(row.country, (countryCounts.get(row.country) ?? 0) + 1);
+      if (row.platform) platformCounts.set(row.platform, (platformCounts.get(row.platform) ?? 0) + 1);
+    }
+    if (countryCounts.size === 0 && platformCounts.size === 0) return null;
+    return {
+      countries: buildBars(countryCounts),
+      platforms: buildBars(platformCounts),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchAllPageViews(sinceIso: string): Promise<PageViewRow[]> {
   const rows: PageViewRow[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -106,8 +157,10 @@ async function fetchAllAdEvents(sinceIso: string): Promise<AdEventRow[]> {
 export const AnalyticsTab: React.FC = () => {
   const [timeframe, setTimeframe] = useState<Timeframe>('7d');
   const [slotFilter, setSlotFilter] = useState<string>('');
+  const [campaignFilter, setCampaignFilter] = useState<string>('');
   const [pageViews, setPageViews] = useState<PageViewRow[]>([]);
   const [adEvents, setAdEvents] = useState<AdEventRow[]>([]);
+  const [geoPlatform, setGeoPlatform] = useState<GeoPlatformBreakdown | null>(null);
   const [slotLabels, setSlotLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
@@ -120,10 +173,11 @@ export const AnalyticsTab: React.FC = () => {
     const sinceIso = startOfWindow(timeframe).toISOString();
 
     try {
-      const [pvResult, aeResult, slotsResult] = await Promise.allSettled([
+      const [pvResult, aeResult, slotsResult, geoResult] = await Promise.allSettled([
         fetchAllPageViews(sinceIso),
         fetchAllAdEvents(sinceIso),
         getSupabase().from('ad_slots').select('slot_key, label'),
+        fetchGeoPlatformBreakdown(sinceIso),
       ]);
 
       if (slotsResult.status === 'fulfilled' && !slotsResult.value.error && slotsResult.value.data) {
@@ -137,6 +191,7 @@ export const AnalyticsTab: React.FC = () => {
           setNeedsMigration(true);
           setPageViews([]);
           setAdEvents([]);
+          setGeoPlatform(null);
           return;
         }
         throw pvResult.reason;
@@ -147,6 +202,7 @@ export const AnalyticsTab: React.FC = () => {
           setNeedsMigration(true);
           setPageViews([]);
           setAdEvents([]);
+          setGeoPlatform(null);
           return;
         }
         throw aeResult.reason;
@@ -154,6 +210,7 @@ export const AnalyticsTab: React.FC = () => {
 
       setPageViews(pvResult.value);
       setAdEvents(aeResult.value);
+      setGeoPlatform(geoResult.status === 'fulfilled' ? geoResult.value : null);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -195,8 +252,18 @@ export const AnalyticsTab: React.FC = () => {
     return [...keys];
   }, [adEvents]);
 
+  const availableCampaigns = useMemo(() => {
+    const names = new Set<string>();
+    for (const e of adEvents) names.add(e.ad_label?.trim() || 'Unlabelled Campaign');
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [adEvents]);
+
   const campaignRows = useMemo(() => {
-    const filtered = slotFilter ? adEvents.filter((e) => e.slot_key === slotFilter) : adEvents;
+    const filtered = adEvents.filter((e) => {
+      if (slotFilter && e.slot_key !== slotFilter) return false;
+      if (campaignFilter && (e.ad_label?.trim() || 'Unlabelled Campaign') !== campaignFilter) return false;
+      return true;
+    });
     const grouped = new Map<
       string,
       { slotKey: string; adLabel: string; impressions: number; clicks: number }
@@ -219,7 +286,33 @@ export const AnalyticsTab: React.FC = () => {
     return [...grouped.values()].sort(
       (a, b) => b.impressions - a.impressions || b.clicks - a.clicks || a.slotKey.localeCompare(b.slotKey)
     );
-  }, [adEvents, slotFilter]);
+  }, [adEvents, slotFilter, campaignFilter]);
+
+  const reportSummary = useMemo(() => {
+    let impressions = 0;
+    let clicks = 0;
+    const impBySlot = new Map<string, number>();
+    const clkBySlot = new Map<string, number>();
+    for (const r of campaignRows) {
+      impressions += r.impressions;
+      clicks += r.clicks;
+      const name = slotLabels[r.slotKey] || r.slotKey;
+      if (r.impressions > 0) impBySlot.set(name, (impBySlot.get(name) ?? 0) + r.impressions);
+      if (r.clicks > 0) clkBySlot.set(name, (clkBySlot.get(name) ?? 0) + r.clicks);
+    }
+    return {
+      impressions,
+      clicks,
+      ctr: formatCtr(clicks, impressions),
+      impressionsByPlacement: buildBars(impBySlot),
+      clicksByPlacement: buildBars(clkBySlot),
+    };
+  }, [campaignRows, slotLabels]);
+
+  const dateRangeLabel = useMemo(() => {
+    const fmt = (d: Date) => d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${fmt(startOfWindow(timeframe))} – ${fmt(new Date())}`;
+  }, [timeframe]);
 
   const topStories = useMemo(() => {
     const grouped = new Map<
@@ -324,7 +417,8 @@ export const AnalyticsTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <>
+    <div className="space-y-6 print:hidden">
       <SectionHeader
         title="Analytics"
         subtitle="First-party audience traffic, top stories, and sponsor campaign performance (Super Admin only)."
@@ -468,6 +562,19 @@ export const AnalyticsTab: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
+              value={campaignFilter}
+              onChange={(e) => setCampaignFilter(e.target.value)}
+              aria-label="Filter by campaign or advertiser"
+              className={`${inputClass} !py-1.5 sm:!text-xs !w-auto`}
+            >
+              <option value="">All advertisers</option>
+              {availableCampaigns.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select
               value={slotFilter}
               onChange={(e) => setSlotFilter(e.target.value)}
               aria-label="Filter by ad placement"
@@ -482,6 +589,9 @@ export const AnalyticsTab: React.FC = () => {
             </select>
             <Button size="sm" variant="secondary" onClick={exportCsv} disabled={loading || campaignRows.length === 0}>
               <Download className="w-3 h-3" /> Export CSV
+            </Button>
+            <Button size="sm" onClick={() => window.print()} disabled={loading}>
+              <FileDown className="w-3 h-3" /> Download PDF Report
             </Button>
           </div>
         </div>
@@ -569,5 +679,164 @@ export const AnalyticsTab: React.FC = () => {
         </div>
       </Card>
     </div>
+
+    {/* Instagram-Insights-Style Client PDF Report (Print / Save as PDF) */}
+    <section className="hidden print:block bg-white text-gray-900 space-y-6">
+      <header className="flex items-start justify-between border-b-2 border-[#D90429] pb-4">
+        <div className="space-y-1.5">
+          <img src="/ipulse-logo-wide.png" alt="iPulse24" className="h-9 w-auto object-contain rounded-sm" />
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#D90429]">
+            Campaign Performance Insights
+          </p>
+          <h1 className="font-serif text-2xl font-black text-gray-900">
+            {campaignFilter || 'All Active Campaigns'}
+          </h1>
+          <p className="text-xs text-gray-600">
+            Placement:{' '}
+            <strong className="text-gray-900">
+              {slotFilter ? `${slotLabels[slotFilter] || slotFilter} (${slotFilter})` : 'All Placements'}
+            </strong>
+          </p>
+        </div>
+        <div className="text-right text-xs text-gray-500 space-y-1">
+          <p className="font-bold text-gray-900">
+            {TIMEFRAMES.find((t) => t.key === timeframe)?.label}
+          </p>
+          <p>{dateRangeLabel}</p>
+          <p className="text-[11px] text-gray-400">
+            Generated {new Date().toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}
+          </p>
+        </div>
+      </header>
+
+      {/* Bold Visual Metric Tiles */}
+      <div className="grid grid-cols-4 gap-3">
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Impressions</p>
+          <p className="mt-1 font-serif text-2xl font-black text-gray-900">
+            {reportSummary.impressions.toLocaleString('en-KE')}
+          </p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Clicks</p>
+          <p className="mt-1 font-serif text-2xl font-black text-gray-900">
+            {reportSummary.clicks.toLocaleString('en-KE')}
+          </p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">CTR (%)</p>
+          <p className="mt-1 font-serif text-2xl font-black text-emerald-800">{reportSummary.ctr}</p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Site Page Views</p>
+          <p className="mt-1 font-serif text-2xl font-black text-gray-900">
+            {kpis.totalPageViews.toLocaleString('en-KE')}
+          </p>
+          <p className="text-[10px] text-gray-500 mt-0.5">
+            {kpis.uniqueSessions.toLocaleString('en-KE')} unique daily reach
+          </p>
+        </div>
+      </div>
+
+      {/* Horizontal Progress-Bar Breakdowns */}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="rounded-xl border border-gray-200 p-4 space-y-3">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">
+            {geoPlatform?.countries.length ? 'Audience by Country' : 'Impressions by Placement'}
+          </h2>
+          {(geoPlatform?.countries.length ? geoPlatform.countries : reportSummary.impressionsByPlacement).length === 0 ? (
+            <p className="text-xs text-gray-400">No data recorded in this period.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {(geoPlatform?.countries.length ? geoPlatform.countries : reportSummary.impressionsByPlacement).map((item) => (
+                <div key={item.label} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-semibold text-gray-800 truncate">{item.label}</span>
+                    <span className="font-mono text-gray-600">
+                      {item.count.toLocaleString('en-KE')} ({item.pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-[#D90429]" style={{ width: `${Math.max(4, item.pct)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-gray-200 p-4 space-y-3">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">
+            {geoPlatform?.platforms.length ? 'Traffic by Platform' : 'Clicks by Placement'}
+          </h2>
+          {(geoPlatform?.platforms.length ? geoPlatform.platforms : reportSummary.clicksByPlacement).length === 0 ? (
+            <p className="text-xs text-gray-400">No clicks recorded in this period.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {(geoPlatform?.platforms.length ? geoPlatform.platforms : reportSummary.clicksByPlacement).map((item) => (
+                <div key={item.label} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-semibold text-gray-800 truncate">{item.label}</span>
+                    <span className="font-mono text-gray-600">
+                      {item.count.toLocaleString('en-KE')} ({item.pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-gray-900" style={{ width: `${Math.max(4, item.pct)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Detailed Campaign Table */}
+      <div className="rounded-xl border border-gray-200 overflow-hidden">
+        <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">
+            Placement Breakdown
+          </h2>
+        </div>
+        <table className="w-full text-left text-xs">
+          <thead className="bg-gray-50 text-gray-500 uppercase text-[10px] tracking-wider border-b border-gray-200">
+            <tr>
+              <th className="px-4 py-2">Placement</th>
+              <th className="px-4 py-2">Campaign / Advertiser</th>
+              <th className="px-4 py-2 text-right">Impressions</th>
+              <th className="px-4 py-2 text-right">Clicks</th>
+              <th className="px-4 py-2 text-right">CTR</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {campaignRows.map((row) => (
+              <tr key={`pdf-${row.slotKey}::${row.adLabel}`}>
+                <td className="px-4 py-2 font-semibold text-gray-900">{slotLabels[row.slotKey] || row.slotKey}</td>
+                <td className="px-4 py-2 text-gray-700">{row.adLabel}</td>
+                <td className="px-4 py-2 text-right font-mono">{row.impressions.toLocaleString('en-KE')}</td>
+                <td className="px-4 py-2 text-right font-mono">{row.clicks.toLocaleString('en-KE')}</td>
+                <td className="px-4 py-2 text-right font-mono font-bold text-emerald-700">
+                  {formatCtr(row.clicks, row.impressions)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="bg-gray-50 border-t border-gray-200 font-bold">
+            <tr>
+              <td className="px-4 py-2 text-gray-900" colSpan={2}>Total</td>
+              <td className="px-4 py-2 text-right font-mono">{reportSummary.impressions.toLocaleString('en-KE')}</td>
+              <td className="px-4 py-2 text-right font-mono">{reportSummary.clicks.toLocaleString('en-KE')}</td>
+              <td className="px-4 py-2 text-right font-mono text-emerald-800">{reportSummary.ctr}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <footer className="pt-3 border-t border-gray-200 flex items-center justify-between text-[10px] text-gray-500">
+        <span>iPulse24 • Property of {PUBLISHER.name}</span>
+        <span>{PUBLISHER.address} • {PUBLISHER.email} • {PUBLISHER.phone}</span>
+      </footer>
+    </section>
+    </>
   );
 };

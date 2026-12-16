@@ -35,10 +35,17 @@ export const AD_PACKAGES: AdPackage[] = [
     slotKeys: ['top_banner'],
   },
   {
+    id: 'multimedia',
+    name: 'Watch & Listen',
+    description: 'Banner inside the video & podcast hub',
+    monthlyKes: 50_000,
+    slotKeys: ['watch_listen_banner'],
+  },
+  {
     id: 'sidebar',
     name: 'Side Rail Banner',
     description: 'Sticky rail beside the news feed (stacks on mobile)',
-    monthlyKes: 50_000,
+    monthlyKes: 40_000,
     slotKeys: ['sidebar_rail_1', 'sidebar_rail_2'],
   },
   {
@@ -47,13 +54,6 @@ export const AD_PACKAGES: AdPackage[] = [
     description: 'Sponsored card / banner between feed sections',
     monthlyKes: 30_000,
     slotKeys: ['in_feed_1', 'in_feed_3', 'in_feed_4'],
-  },
-  {
-    id: 'multimedia',
-    name: 'Watch & Listen',
-    description: 'Banner inside the video & podcast hub',
-    monthlyKes: 50_000,
-    slotKeys: ['watch_listen_banner'],
   },
 ];
 
@@ -237,3 +237,20 @@ export const SLOT_ORDER: string[] = [
   'watch_listen_banner',
   'promo_popup',
 ];
+
+/* ------------------------------------------------------------------ */
+/* Video creative helpers                                              */
+/* ------------------------------------------------------------------ */
+
+export const VIDEO_AD_SLOTS = ['sidebar_rail_1', 'sidebar_rail_2', 'watch_listen_banner'] as const;
+
+export function supportsVideoCreative(slotKey: string): boolean {
+  return (VIDEO_AD_SLOTS as readonly string[]).includes(slotKey);
+}
+
+/** True when a creative URL points to an MP4 or WebM video (ignoring query/hash). */
+export function isVideoUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const clean = url.trim().split(/[?#]/)[0].toLowerCase();
+  return clean.endsWith('.mp4') || clean.endsWith('.webm');
+}
