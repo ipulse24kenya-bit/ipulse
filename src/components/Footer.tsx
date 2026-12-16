@@ -142,7 +142,7 @@ export const Footer: React.FC<FooterProps> = ({
               Editorial Sections
             </h4>
             <ul className="grid grid-cols-2 gap-2 text-xs text-gray-400 font-medium">
-              {['Kenya', 'Counties', 'National', 'Politics', 'Business', 'Technology', 'Sports', 'Entertainment'].map((c) => (
+              {['Kenya', 'Africa', 'Counties', 'National', 'Politics', 'Business', 'Technology', 'Sports', 'Entertainment'].map((c) => (
                 <li key={c}>
                   <button
                     onClick={() => onSelectCategory(c)}

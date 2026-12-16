@@ -361,6 +361,25 @@ export type Database = {
           },
         ]
       }
+      site_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       videos: {
         Row: {
           author_label: string | null
@@ -423,6 +442,10 @@ export type Database = {
       ad_slot_calendar: {
         Args: Record<PropertyKey, never>
         Returns: { slot_key: string; starts_at: string | null; ends_at: string | null; source: string }[]
+      }
+      trending_article_ids: {
+        Args: { days_back?: number; max_items?: number }
+        Returns: { article_id: string; view_count: number }[]
       }
     }
     Enums: {

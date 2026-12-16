@@ -4,6 +4,7 @@ import { useBodyScrollLock, useEscapeKey } from '../hooks/useBodyScrollLock';
 import { Loader2, Upload, X, AlertCircle, AlertTriangle, CheckCircle2, Info, Trash2 } from 'lucide-react';
 import type { ImageSpec } from '../lib/advertising';
 import { evaluateImageQuality, readImageDimensions, uploadImage, type ImageBucket, type ImageDimensions } from './storage';
+import { ImageCropModal } from './ImageCropModal';
 
 /* ---------- Layout ---------- */
 
@@ -262,18 +263,19 @@ export const ImageField: React.FC<{
   hint?: string;
   previewClassName?: string;
   spec?: ImageSpec;
-}> = ({ label, value, onChange, bucket, folder, hint, previewClassName, spec }) => {
+  enableCropEditor?: boolean;
+}> = ({ label, value, onChange, bucket, folder, hint, previewClassName, spec, enableCropEditor = false }) => {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [dims, setDims] = useState<ImageDimensions | null>(null);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!value) setDims(null);
   }, [value]);
 
-  const handleFile = async (file: File | undefined) => {
-    if (!file) return;
+  const performUpload = async (file: File) => {
     setError('');
     setUploading(true);
     try {
@@ -287,6 +289,17 @@ export const ImageField: React.FC<{
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
     }
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (enableCropEditor) {
+      setError('');
+      setPendingCropFile(file);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    await performUpload(file);
   };
 
   const warnings = dims && spec ? evaluateImageQuality(dims, spec) : [];
@@ -358,6 +371,20 @@ export const ImageField: React.FC<{
           </div>
         )}
       </div>
+      {pendingCropFile && (
+        <ImageCropModal
+          file={pendingCropFile}
+          onCancel={() => setPendingCropFile(null)}
+          onUploadOriginal={async (orig) => {
+            await performUpload(orig);
+            setPendingCropFile(null);
+          }}
+          onUploadEdited={async (edited) => {
+            await performUpload(edited);
+            setPendingCropFile(null);
+          }}
+        />
+      )}
     </Field>
   );
 };

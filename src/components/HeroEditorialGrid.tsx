@@ -141,7 +141,7 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
                 </span>
                 <span className="text-[11px] sm:text-xs text-gray-300 font-medium flex items-center gap-1">
                   <Clock className="w-3 h-3 text-red-400" />
-                  {heroStory.timeAgo}
+                  {heroStory.publishedLabel || heroStory.timeAgo}
                 </span>
               </div>
 
@@ -249,7 +249,7 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
                 {leftStory1.excerpt}
               </p>
               <div className="flex items-center gap-2 text-[11px] text-gray-500 pt-1">
-                <span className="font-semibold text-gray-700">{leftStory1.timeAgo}</span>
+                <span className="font-semibold text-gray-700">{leftStory1.publishedLabel || leftStory1.timeAgo}</span>
                 <span>|</span>
                 <span className="text-[#D90429] font-medium">{leftStory1.category}</span>
               </div>
@@ -329,7 +329,7 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
                 {rightStory1.excerpt}
               </p>
               <div className="flex items-center gap-2 text-[11px] text-gray-500 pt-1">
-                <span className="font-semibold text-gray-700">{rightStory1.timeAgo}</span>
+                <span className="font-semibold text-gray-700">{rightStory1.publishedLabel || rightStory1.timeAgo}</span>
                 <span>|</span>
                 <span className="text-[#D90429] font-medium">{rightStory1.category}</span>
               </div>

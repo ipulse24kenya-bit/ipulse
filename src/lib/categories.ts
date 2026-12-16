@@ -3,6 +3,7 @@ import type { Category } from '../types';
 /** The navbar category tabs — also the fixed category list in the admin Article Editor. */
 export const NAV_CATEGORIES: Exclude<Category, 'All'>[] = [
   'Kenya',
+  'Africa',
   'US',
   'World',
   'Politics',

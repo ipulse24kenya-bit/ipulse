@@ -19,6 +19,7 @@ import {
 } from '../../lib/supabase/adminQueries';
 import { NAV_CATEGORIES } from '../../lib/categories';
 import { ARTICLE_COVER_SPEC } from '../../lib/advertising';
+import { DEFAULT_SITE_SETTINGS, fetchSiteSettings, saveSiteSetting, type SiteSettings } from '../../lib/siteSettings';
 import { slugify } from '../../lib/slug';
 import {
   Alert, Badge, Button, Card, ConfirmDeleteButton, Drawer, Field, ImageField, SectionHeader, Toast, Toggle,
@@ -84,6 +85,9 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
   const [frontPageLoading, setFrontPageLoading] = useState(true);
   const [frontPageEdition, setFrontPageEdition] = useState<FrontPageEdition>('kenya');
   const [fixingSlot, setFixingSlot] = useState<ExclusiveHeroSlot | null>(null);
+  const [widgets, setWidgets] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [widgetsTableMissing, setWidgetsTableMissing] = useState(false);
+  const [savingWidget, setSavingWidget] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
@@ -128,7 +132,33 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
 
   useEffect(() => {
     loadFrontPage();
+    fetchSiteSettings().then(({ settings, tableMissing }) => {
+      setWidgets(settings);
+      setWidgetsTableMissing(tableMissing);
+    });
   }, [loadFrontPage]);
+
+  const toggleWidget = async (key: 'show_weather_widget' | 'show_elections_countdown', next: boolean) => {
+    setError('');
+    const prev = widgets;
+    setWidgets((w) => ({
+      ...w,
+      showWeatherWidget: key === 'show_weather_widget' ? next : w.showWeatherWidget,
+      showElectionsCountdown: key === 'show_elections_countdown' ? next : w.showElectionsCountdown,
+    }));
+    setSavingWidget(key);
+    try {
+      await saveSiteSetting(key, String(next));
+      setToast(
+        `${key === 'show_weather_widget' ? 'Weather Forecast' : '2027 Elections Countdown'} turned ${next ? 'ON' : 'OFF'} on the homepage.`
+      );
+    } catch (err) {
+      setWidgets(prev);
+      setError(errorMessage(err));
+    } finally {
+      setSavingWidget(null);
+    }
+  };
 
   useEffect(() => {
     const t = window.setTimeout(load, filters.q ? 300 : 0);
@@ -211,6 +241,41 @@ export const ArticlesTab: React.FC<{ userId: string }> = ({ userId }) => {
           </Button>
         }
       />
+
+      {/* Homepage Widgets Control Bar */}
+      <Card className="p-3 sm:p-4 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">Homepage Widgets</h3>
+            <p className="text-[11px] text-gray-500">
+              Toggle the live Kenya Weather Outlook and 2027 General Elections Countdown on the front page.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-5">
+            <Toggle
+              checked={widgets.showWeatherWidget}
+              disabled={widgetsTableMissing || savingWidget === 'show_weather_widget'}
+              onChange={(v) => toggleWidget('show_weather_widget', v)}
+              label="Weather Forecast"
+            />
+            <Toggle
+              checked={widgets.showElectionsCountdown}
+              disabled={widgetsTableMissing || savingWidget === 'show_elections_countdown'}
+              onChange={(v) => toggleWidget('show_elections_countdown', v)}
+              label="2027 Elections Countdown"
+            />
+          </div>
+        </div>
+        {widgetsTableMissing && (
+          <div className="mt-3">
+            <Alert tone="info">
+              Defaulting both widgets to ON. Run{' '}
+              <code className="font-mono font-semibold">supabase/migrations/009_site_widgets_and_categories.sql</code> in
+              Supabase SQL Editor to persist ON/OFF switches.
+            </Alert>
+          </div>
+        )}
+      </Card>
 
       {/* Live Front Page Strip */}
       <Card className="p-3 sm:p-4 mb-4">
@@ -595,7 +660,8 @@ const ArticleEditor: React.FC<{
         bucket="article-images"
         folder="articles"
         spec={ARTICLE_COVER_SPEC}
-        hint="JPG/PNG/WebP up to 10 MB preserved at full resolution."
+        enableCropEditor
+        hint="JPG/PNG/WebP up to 10 MB — includes optional 16:9 crop, enhance & corner badge editor."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

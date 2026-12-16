@@ -3,6 +3,7 @@ export type Edition = 'kenya' | 'international' | 'all';
 export type Category = 
   | 'All'
   | 'Kenya'
+  | 'Africa'
   | 'Counties'
   | 'National'
   | 'US'
@@ -24,6 +25,10 @@ export interface Article {
   category: Category;
   edition: 'kenya' | 'international' | 'both';
   timeAgo: string;
+  publishedAt?: string;
+  updatedAt?: string;
+  publishedLabel?: string;
+  updatedLabel?: string;
   author?: string;
   readTime?: string;
   isHero?: boolean;

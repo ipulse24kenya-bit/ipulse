@@ -152,7 +152,7 @@ export const LocalVsGlobalSection: React.FC<LocalVsGlobalSectionProps> = ({
                 <div className="mt-3 flex items-center justify-between text-xs text-gray-500 pt-2 border-t border-gray-100">
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3 text-red-500" />
-                    {KENYA_LOCAL_STORIES[0].timeAgo}
+                    {KENYA_LOCAL_STORIES[0].publishedLabel || KENYA_LOCAL_STORIES[0].timeAgo}
                   </span>
                   <span className="font-medium text-gray-700">By {KENYA_LOCAL_STORIES[0].author}</span>
                 </div>

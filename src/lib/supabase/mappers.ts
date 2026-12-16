@@ -17,6 +17,23 @@ type AdSlotRow = Tables<'ad_slots'>;
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1495020689067-958852a7765e?auto=format&fit=crop&w=1200&q=80';
 
+/** Format an ISO timestamp in East Africa Time, e.g. "16 Dec 2026, 12:30 EAT". */
+export function formatEatDateTime(iso: string | null | undefined): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return undefined;
+  const formatted = d.toLocaleString('en-GB', {
+    timeZone: 'Africa/Nairobi',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${formatted} EAT`;
+}
+
 /** "just now", "12m ago", "3h ago", "2d ago", then a short date ("7 Dec"). */
 export function formatTimeAgo(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return '';
@@ -61,6 +78,15 @@ export function mapArticle(row: ArticleRow): Article {
     ? (row.edition as Article['edition'])
     : 'kenya';
 
+  const pubIso = row.published_at ?? row.created_at;
+  const publishedLabel = formatEatDateTime(pubIso);
+  const pubMs = pubIso ? new Date(pubIso).getTime() : NaN;
+  const updMs = row.updated_at ? new Date(row.updated_at).getTime() : NaN;
+  const updatedLabel =
+    Number.isFinite(pubMs) && Number.isFinite(updMs) && updMs - pubMs > 120_000
+      ? formatEatDateTime(row.updated_at)
+      : undefined;
+
   return {
     id: row.id,
     slug: row.slug,
@@ -71,7 +97,11 @@ export function mapArticle(row: ArticleRow): Article {
     category: row.category as Category,
     edition,
     placement: row.placement as ArticlePlacement,
-    timeAgo: formatTimeAgo(row.published_at ?? row.created_at),
+    timeAgo: formatTimeAgo(pubIso),
+    publishedAt: pubIso ?? undefined,
+    updatedAt: row.updated_at ?? undefined,
+    publishedLabel,
+    updatedLabel,
     author: row.author_name ?? undefined,
     readTime: row.read_time_label ?? undefined,
     isHero: row.placement === 'hero_main',

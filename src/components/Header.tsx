@@ -5,7 +5,7 @@ import {
   X,
   Search,
   Headphones,
-  Flame,
+  Zap,
   DollarSign,
   ChevronDown,
   Bookmark,
@@ -432,30 +432,32 @@ export const Header: React.FC<HeaderProps> = ({
         })}
       </div>
 
-      {/* 4. COMPACT TRENDING TICKER BAR */}
-      <div className="bg-gray-50 border-t border-gray-200 flex items-stretch overflow-hidden text-xs">
-        {/* Solid Red Trending Badge */}
-        <div className="bg-[#D90429] text-white text-[11px] font-extrabold px-3 sm:px-4 py-1.5 uppercase tracking-wider flex items-center gap-1.5 flex-shrink-0 shadow-sm z-10">
-          <Flame className="w-3.5 h-3.5 fill-current" />
-          <span>TRENDING</span>
-        </div>
+      {/* 4. COMPACT BREAKING NEWS TICKER BAR (hidden when no breaking headlines exist) */}
+      {TICKER_HEADLINES.length > 0 && (
+        <div className="bg-gray-50 border-t border-gray-200 flex items-stretch overflow-hidden text-xs">
+          {/* Solid Red Breaking Badge */}
+          <div className="bg-[#D90429] text-white text-[11px] font-extrabold px-3 sm:px-4 py-1.5 uppercase tracking-wider flex items-center gap-1.5 flex-shrink-0 shadow-sm z-10">
+            <Zap className="w-3.5 h-3.5 fill-current" />
+            <span>BREAKING</span>
+          </div>
 
-        {/* Scrolling Ticker Line */}
-        <div className="overflow-hidden relative flex-1 flex items-center py-1.5">
-          <div className="flex animate-ticker whitespace-nowrap text-gray-700 font-medium">
-            {TICKER_HEADLINES.concat(TICKER_HEADLINES).map((item, idx) => (
-              <span 
-                key={idx} 
-                onClick={() => onArticleClick && onArticleClick(item)}
-                className="inline-flex items-center mx-3 cursor-pointer hover:text-[#D90429] hover:underline transition-colors"
-              >
-                <span>{item}</span>
-                <span className="text-gray-300 ml-6">|</span>
-              </span>
-            ))}
+          {/* Scrolling Ticker Line (slower speed, pauses on hover) */}
+          <div className="overflow-hidden relative flex-1 flex items-center py-1.5">
+            <div className="flex animate-ticker ticker-track whitespace-nowrap text-gray-700 font-medium">
+              {TICKER_HEADLINES.concat(TICKER_HEADLINES).map((item, idx) => (
+                <span 
+                  key={idx} 
+                  onClick={() => onArticleClick && onArticleClick(item)}
+                  className="inline-flex items-center mx-3 cursor-pointer hover:text-[#D90429] hover:underline transition-colors"
+                >
+                  <span>{item}</span>
+                  <span className="text-gray-300 ml-6">|</span>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* 5. SLIDE-OUT DRAWER — portalled to <body> so the header's sticky/backdrop-blur
              stacking context can't clip it; sits above ticker, ads and audio player. */}

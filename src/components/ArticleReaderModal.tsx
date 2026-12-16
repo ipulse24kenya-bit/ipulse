@@ -134,8 +134,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   // "Read Also" after the 2nd paragraph (only when there is text after it); the bottom grid shows the rest.
   const readAlso = paragraphs.length >= 3 ? relatedArticles[0] : undefined;
   const bottomRelated = readAlso ? relatedArticles.slice(1) : relatedArticles;
-  const sameCategory = article && relatedArticles.length > 0 && relatedArticles.every((a) => a.category === article.category);
-  const relatedHeading = sameCategory ? `More in ${article!.category}` : 'Related Stories';
+  const relatedHeading = 'Related Stories';
 
   return (
     <ModalShell
@@ -218,13 +217,21 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
           {/* Byline & Sharing Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 py-3 border-y border-gray-100 text-xs text-gray-500">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-bold text-gray-900">By {article.author || 'iPulse24 Desk'}</span>
               <span>•</span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-red-500" />
-                {article.timeAgo}
+                <span>{article.publishedLabel || article.timeAgo}</span>
               </span>
+              {article.updatedLabel && (
+                <>
+                  <span>•</span>
+                  <span className="font-semibold text-gray-700">
+                    Updated: {article.updatedLabel}
+                  </span>
+                </>
+              )}
             </div>
 
             <StoryShareBar article={article} />
