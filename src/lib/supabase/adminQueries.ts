@@ -9,7 +9,7 @@ export type ExclusiveHeroSlot = (typeof EXCLUSIVE_HERO_SLOTS)[number];
 
 export const EXCLUSIVE_SLOT_META: Record<ExclusiveHeroSlot, { label: string; subtitle: string }> = {
   hero_main: { label: 'Hero Main', subtitle: 'Center Lead' },
-  hero_left: { label: 'Hero Left', subtitle: 'Local Wire' },
+  hero_left: { label: 'Hero Left', subtitle: 'Latest Stories' },
   hero_right: { label: 'Hero Right', subtitle: 'World Beat' },
 };
 
@@ -97,7 +97,9 @@ export function resolveFrontPageSlots(
     }
   }
 
-  const remaining = editionRows.filter((r) => !used.has(r.id));
+  const remaining = editionRows
+    .filter((r) => !used.has(r.id))
+    .sort((a, b) => Date.parse(b.published_at || b.created_at) - Date.parse(a.published_at || a.created_at));
   for (const slot of HERO_SLOT_ORDER) {
     while (filled[slot].length < HERO_SLOT_CAPACITY[slot] && remaining.length > 0) {
       take(slot, remaining.shift()!);

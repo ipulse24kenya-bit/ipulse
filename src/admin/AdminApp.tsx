@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { FileText, Film, Headphones, Megaphone, Users, BarChart3, ExternalLink, LogOut, ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { FileText, Film, Headphones, Megaphone, Users, BarChart3, TrendingUp, ExternalLink, LogOut, ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
 import { navigate } from '../lib/router';
 import { ROLE_LABELS, type StaffRole } from '../lib/supabase/staff';
 import { useAdminAuth } from './useAdminAuth';
@@ -11,7 +11,9 @@ import { AdsTab } from './tabs/AdsTab';
 import { TeamTab } from './tabs/TeamTab';
 import { AnalyticsTab } from './tabs/AnalyticsTab';
 
-type TabKey = 'articles' | 'videos' | 'briefings' | 'ads' | 'team' | 'analytics';
+const ImpressionsTab = React.lazy(() => import('./tabs/ImpressionsTab'));
+
+type TabKey = 'articles' | 'videos' | 'briefings' | 'ads' | 'team' | 'analytics' | 'impressions';
 
 const TABS: { key: TabKey; label: string; icon: React.FC<{ className?: string }>; roles: StaffRole[] }[] = [
   { key: 'articles', label: 'Articles', icon: FileText, roles: ['super_admin', 'editor'] },
@@ -20,6 +22,7 @@ const TABS: { key: TabKey; label: string; icon: React.FC<{ className?: string }>
   { key: 'ads', label: 'Ads & Bookings', icon: Megaphone, roles: ['super_admin', 'ad_manager'] },
   { key: 'team', label: 'Team', icon: Users, roles: ['super_admin'] },
   { key: 'analytics', label: 'Analytics', icon: BarChart3, roles: ['super_admin'] },
+  { key: 'impressions', label: 'Impressions', icon: TrendingUp, roles: ['super_admin'] },
 ];
 
 export default function AdminApp() {
@@ -148,6 +151,17 @@ export default function AdminApp() {
         {currentTab === 'ads' && <AdsTab />}
         {currentTab === 'team' && <TeamTab currentUserId={profile.id} />}
         {currentTab === 'analytics' && <AnalyticsTab />}
+        {currentTab === 'impressions' && (
+          <Suspense
+            fallback={
+              <div className="py-16 flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full border-2 border-[#D90429] border-t-transparent animate-spin" />
+              </div>
+            }
+          >
+            <ImpressionsTab />
+          </Suspense>
+        )}
       </main>
     </div>
   );

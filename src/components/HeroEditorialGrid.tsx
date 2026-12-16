@@ -32,7 +32,9 @@ function fillHeroSlots(articles: Article[], autoFill: boolean): Record<HeroSlot,
   }
 
   if (autoFill) {
-    const remaining = articles.filter((a) => !used.has(a.id));
+    const remaining = articles
+      .filter((a) => !used.has(a.id))
+      .sort((a, b) => (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0));
     for (const slot of SLOT_ORDER) {
       while (out[slot].length < SLOT_CAPACITY[slot] && remaining.length) take(slot, remaining.shift()!);
     }
@@ -89,7 +91,6 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
   onOpenAdvertiseModal,
 }) => {
   const showSkeleton = isLoading && articles.length === 0;
-  const isGlobal = currentEdition === 'international';
   // Every edition: editor placements win; only slots left short are auto-filled from remaining stories.
   const slots = useMemo(() => fillHeroSlots(articles, true), [articles]);
   const heroStory: Article | undefined = slots.hero_main[0];
@@ -226,14 +227,15 @@ export const HeroEditorialGrid: React.FC<HeroEditorialGridProps> = ({
         </div>
 
         {/* ========================================================
-            COLUMN 1 (LEFT LOCAL FOCUS): order-2 lg:order-1
+            COLUMN 1 (LEFT LATEST NEWS): order-2 lg:order-1
             ======================================================== */}
         <div className="lg:col-span-3 order-2 lg:order-1 space-y-4 pt-2 lg:pt-0">
           <div className="flex items-center justify-between pb-1 border-b-2 border-red-600">
             <h2 className="text-xs font-black uppercase tracking-wider text-gray-900 flex items-center gap-1.5">
-              <span>{isGlobal ? '🌐' : '🇰🇪'}</span> {isGlobal ? 'Global Focus' : 'Kenya Focus'}
+              <span className="w-2 h-2 rounded-full bg-[#D90429] animate-pulse" aria-hidden="true" />
+              LATEST News
             </h2>
-            <span className="text-[11px] font-semibold text-gray-500">{isGlobal ? 'World Desk' : 'Local Wire'}</span>
+            <span className="text-[11px] font-semibold text-gray-500">Just In</span>
           </div>
 
           {showSkeleton && [0, 1].map((i) => <CardSkeleton key={i} variant="card" />)}
