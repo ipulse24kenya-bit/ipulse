@@ -12,7 +12,7 @@ import { PromoPopupAd } from './components/PromoPopupAd';
 import { TrendingNowSection } from './components/TrendingNowSection';
 import { HomepageWidgets } from './components/HomepageWidgets';
 import { hasLiveCreative } from './lib/adsense';
-import { trackPageView } from './lib/analytics';
+import { trackPageView, recordPageDuration } from './lib/analytics';
 import { Footer } from './components/Footer';
 import { CategoryFeed } from './components/CategoryFeed';
 import { SignInModal } from './components/SignInModal';
@@ -212,9 +212,9 @@ export function App() {
 
   const related = useRelatedArticles(activeArticle, currentEdition);
 
-  // Non-blocking first-party analytics (skips /admin; deduplicates StrictMode double-mounts).
+  // Non-blocking first-party analytics + time-on-story tracking (skips /admin).
   const lastTrackedPathRef = useRef<string>('');
-  const lastTrackedArticleIdRef = useRef<string | null>(null);
+  const activeStoryViewRef = useRef<{ articleId: string; viewId: string | null; openedAt: number } | null>(null);
 
   useEffect(() => {
     if (pathname.startsWith('/admin') || storySlug) return;
@@ -228,18 +228,47 @@ export function App() {
   }, [pathname, selectedCategory, staticPage, storySlug]);
 
   useEffect(() => {
-    if (!activeArticle) {
-      lastTrackedArticleIdRef.current = null;
-      return;
+    const prev = activeStoryViewRef.current;
+    if (prev && prev.articleId !== (activeArticle?.id ?? null)) {
+      const elapsed = Math.round((Date.now() - prev.openedAt) / 1000);
+      recordPageDuration(prev.viewId, elapsed);
+      activeStoryViewRef.current = null;
     }
-    if (lastTrackedArticleIdRef.current === activeArticle.id) return;
-    lastTrackedArticleIdRef.current = activeArticle.id;
-    lastTrackedPathRef.current = '';
-    trackPageView({
-      path: activeArticle.slug ? storyPath(activeArticle.slug) : pathname || '/',
-      articleId: activeArticle.id,
-      articleTitle: activeArticle.title,
-    });
+
+    if (!activeArticle) return;
+
+    if (activeStoryViewRef.current?.articleId !== activeArticle.id) {
+      lastTrackedPathRef.current = '';
+      const viewId = trackPageView({
+        path: activeArticle.slug ? storyPath(activeArticle.slug) : pathname || '/',
+        articleId: activeArticle.id,
+        articleTitle: activeArticle.title,
+      });
+      activeStoryViewRef.current = {
+        articleId: activeArticle.id,
+        viewId,
+        openedAt: Date.now(),
+      };
+    }
+
+    const flush = (keepalive: boolean) => {
+      const cur = activeStoryViewRef.current;
+      if (!cur || !cur.viewId) return;
+      const elapsed = Math.round((Date.now() - cur.openedAt) / 1000);
+      if (elapsed > 0) recordPageDuration(cur.viewId, elapsed, keepalive);
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush(true);
+    };
+    const onPageHide = () => flush(true);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
   }, [activeArticle, pathname]);
 
   const handleHeadlineSearch = (headline: string) => {

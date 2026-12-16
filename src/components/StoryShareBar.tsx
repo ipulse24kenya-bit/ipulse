@@ -9,6 +9,11 @@ function storyUrl(article: Article): string {
   return article.slug ? `${origin}${storyPath(article.slug)}` : origin;
 }
 
+function withUtm(baseUrl: string, source: string): string {
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${sep}utm_source=${encodeURIComponent(source)}`;
+}
+
 const pill =
   'min-h-[40px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors';
 
@@ -52,8 +57,9 @@ export const StoryShareBar: React.FC<StoryShareBarProps> = ({ article, trailing,
     });
   };
 
-  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(`${article.title} - Read on iPulse24: ${url}`)}`;
-  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(url)}`;
+  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(`${article.title} - Read on iPulse24: ${withUtm(url, 'whatsapp')}`)}`;
+  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(withUtm(url, 'x'))}`;
+  const facebookHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(withUtm(url, 'facebook'))}`;
 
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className}`}>
@@ -85,6 +91,16 @@ export const StoryShareBar: React.FC<StoryShareBarProps> = ({ article, trailing,
       >
         <span className="font-black">𝕏</span>
         <span>Post</span>
+      </a>
+
+      <a
+        href={facebookHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Share on Facebook"
+        className={`${pill} bg-[#1877F2] text-white hover:opacity-90`}
+      >
+        <span>Facebook</span>
       </a>
 
       {canNativeShare && (

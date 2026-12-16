@@ -68,13 +68,13 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
     const label = slot.sponsorName || slot.label;
     const el = cardRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
-      trackAdImpressionOnce(slot.slotKey, label);
+      trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          trackAdImpressionOnce(slot.slotKey, label);
+          trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
           observer.disconnect();
         }
       },
@@ -115,7 +115,7 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
             href={slot.targetUrl}
             target="_blank"
             rel="noopener noreferrer sponsored"
-            onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label)}
+            onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label, slot.sponsorName)}
             className="block bg-gray-100"
           >
             <img src={imageSrc} alt={alt} className="w-full aspect-[6/5] object-cover" loading="lazy" />

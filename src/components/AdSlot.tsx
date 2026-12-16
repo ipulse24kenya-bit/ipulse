@@ -90,7 +90,7 @@ const DirectVideoCreative: React.FC<{
           href={slot.targetUrl}
           target="_blank"
           rel="noopener noreferrer sponsored"
-          onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label)}
+          onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label, slot.sponsorName)}
           className="block"
         >
           {videoEl}
@@ -140,7 +140,7 @@ const DirectCreative: React.FC<{ slot: AdSlotConfig; imageClassName: string }> =
       href={slot.targetUrl}
       target="_blank"
       rel="noopener noreferrer sponsored"
-      onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label)}
+      onClick={() => trackAdClick(slot.slotKey, slot.sponsorName || slot.label, slot.sponsorName)}
       className="block"
     >
       {picture}
@@ -166,14 +166,14 @@ export const AdSlot: React.FC<AdSlotProps> = ({
     const label = slot.sponsorName || slot.label;
 
     if (typeof IntersectionObserver === 'undefined') {
-      trackAdImpressionOnce(slot.slotKey, label);
+      trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          trackAdImpressionOnce(slot.slotKey, label);
+          trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
           observer.disconnect();
         }
       },

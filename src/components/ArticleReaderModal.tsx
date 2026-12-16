@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Bookmark, BookmarkCheck, ThumbsUp, Type, ArrowLeft, SearchX } from 'lucide-react';
+import { Clock, Bookmark, BookmarkCheck, ThumbsUp, Lightbulb, Flame, Type, ArrowLeft, SearchX } from 'lucide-react';
 import { Article } from '../types';
+import { fetchArticleReactions, toggleArticleReaction, type ReactionType } from '../lib/analytics';
 import { ModalShell } from './ModalShell';
 import { StoryShareBar } from './StoryShareBar';
 
@@ -100,23 +101,47 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onToggleSave,
 }) => {
   const [fontSize, setFontSize] = useState<'normal' | 'large'>('normal');
-  const [likes, setLikes] = useState(148);
-  const [hasLiked, setHasLiked] = useState(false);
+  const [reactionCounts, setReactionCounts] = useState<Record<ReactionType, number>>({
+    like: 0,
+    insightful: 0,
+    important: 0,
+  });
+  const [myReactions, setMyReactions] = useState<Record<ReactionType, boolean>>({
+    like: false,
+    insightful: false,
+    important: false,
+  });
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // New story (e.g. a related story was clicked): jump back to the top of the reader.
+  // New story (e.g. a related story was clicked): jump back to the top of the reader and load live reactions.
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [article?.id, status]);
 
-  const handleLike = () => {
-    if (!hasLiked) {
-      setLikes(likes + 1);
-      setHasLiked(true);
-    } else {
-      setLikes(likes - 1);
-      setHasLiked(false);
-    }
+  useEffect(() => {
+    if (!article?.id || status !== 'ready') return;
+    let cancelled = false;
+    setReactionCounts({ like: 0, insightful: 0, important: 0 });
+    setMyReactions({ like: false, insightful: false, important: false });
+    fetchArticleReactions(article.id).then(({ counts, mine }) => {
+      if (cancelled) return;
+      setReactionCounts(counts);
+      setMyReactions(mine);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [article?.id, status]);
+
+  const handleReact = async (type: ReactionType) => {
+    if (!article) return;
+    const wasActive = myReactions[type];
+    setMyReactions((prev) => ({ ...prev, [type]: !wasActive }));
+    setReactionCounts((prev) => ({
+      ...prev,
+      [type]: Math.max(0, prev[type] + (wasActive ? -1 : 1)),
+    }));
+    await toggleArticleReaction(article.id, type, wasActive);
   };
 
   const isOpen = status !== 'closed';
@@ -296,18 +321,38 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
           {/* Reader engagement reactions */}
           <div className="pt-6 border-t border-gray-100 flex flex-wrap gap-3 items-center justify-between">
-            <button
-              onClick={handleLike}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all ${
-                hasLiked ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              <ThumbsUp className={`w-4 h-4 ${hasLiked ? 'fill-current' : ''}`} />
-              <span>{likes} Reactions</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { type: 'like', label: 'Like', Icon: ThumbsUp },
+                  { type: 'insightful', label: 'Insightful', Icon: Lightbulb },
+                  { type: 'important', label: 'Important', Icon: Flame },
+                ] as const
+              ).map(({ type, label, Icon }) => {
+                const active = myReactions[type];
+                const count = reactionCounts[type];
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleReact(type)}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold transition-all ${
+                      active
+                        ? 'bg-red-50 text-[#D90429] border border-red-200'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-transparent'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 ${active ? 'fill-current' : ''}`} />
+                    <span>{label}</span>
+                    {count > 0 && <span className="font-mono text-[11px] opacity-80">({count})</span>}
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="text-xs text-gray-400">
-              Published by iPulse24 Media Kenya • ipulse24.com
+              Published by iPulse24 • ipulse24.com
             </div>
           </div>
         </div>

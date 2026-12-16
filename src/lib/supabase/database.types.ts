@@ -74,29 +74,44 @@ export type Database = {
       ad_events: {
         Row: {
           ad_label: string | null
+          advertiser_name?: string | null
+          city?: string | null
+          country_code?: string | null
           created_at: string
+          device_type?: string | null
           event_type: string
           id: string
           path: string
+          referrer_platform?: string | null
           session_hash: string
           slot_key: string
         }
         ComputedFields: never
         Insert: {
           ad_label?: string | null
+          advertiser_name?: string | null
+          city?: string | null
+          country_code?: string | null
           created_at?: string
+          device_type?: string | null
           event_type: string
           id?: string
           path: string
+          referrer_platform?: string | null
           session_hash: string
           slot_key: string
         }
         Update: {
           ad_label?: string | null
+          advertiser_name?: string | null
+          city?: string | null
+          country_code?: string | null
           created_at?: string
+          device_type?: string | null
           event_type?: string
           id?: string
           path?: string
+          referrer_platform?: string | null
           session_hash?: string
           slot_key?: string
         }
@@ -148,6 +163,31 @@ export type Database = {
           starts_at?: string | null
           target_url?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      article_reactions: {
+        Row: {
+          article_id: string
+          created_at: string
+          id: string
+          reaction_type: string
+          session_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          created_at?: string
+          id?: string
+          reaction_type: string
+          session_hash: string
+        }
+        Update: {
+          article_id?: string
+          created_at?: string
+          id?: string
+          reaction_type?: string
+          session_hash?: string
         }
         Relationships: []
       }
@@ -276,27 +316,48 @@ export type Database = {
         Row: {
           article_id: string | null
           article_title: string | null
+          city?: string | null
+          country_code?: string | null
           created_at: string
+          device_type?: string | null
+          duration_seconds?: number | null
           id: string
           path: string
+          referrer_host?: string | null
+          referrer_platform?: string | null
           session_hash: string
+          utm_source?: string | null
         }
         ComputedFields: never
         Insert: {
           article_id?: string | null
           article_title?: string | null
+          city?: string | null
+          country_code?: string | null
           created_at?: string
+          device_type?: string | null
+          duration_seconds?: number | null
           id?: string
           path: string
+          referrer_host?: string | null
+          referrer_platform?: string | null
           session_hash: string
+          utm_source?: string | null
         }
         Update: {
           article_id?: string | null
           article_title?: string | null
+          city?: string | null
+          country_code?: string | null
           created_at?: string
+          device_type?: string | null
+          duration_seconds?: number | null
           id?: string
           path?: string
+          referrer_host?: string | null
+          referrer_platform?: string | null
           session_hash?: string
+          utm_source?: string | null
         }
         Relationships: []
       }
@@ -446,6 +507,10 @@ export type Database = {
       trending_article_ids: {
         Args: { days_back?: number; max_items?: number }
         Returns: { article_id: string; view_count: number }[]
+      }
+      record_page_duration: {
+        Args: { p_view_id: string; p_session_hash: string; p_seconds: number }
+        Returns: undefined
       }
     }
     Enums: {
