@@ -3,11 +3,13 @@ import {
   Play,
   Headphones,
   Clock,
-  Share2
+  Share2,
+  ExternalLink
 } from 'lucide-react';
 import { VideoItem, AudioItem, AdUnit, AdSlotState } from '../types';
 import { AdSlot } from './AdSlot';
 import { hasLiveCreative } from '../lib/adsense';
+import { SOCIAL_LINKS } from '../lib/trustPages';
 
 interface MultimediaHubProps {
   /** Published videos (featured/live first). landscape_16_9 → main player list, short_9_16 → Shorts tab. */
@@ -88,33 +90,45 @@ export const MultimediaHub: React.FC<MultimediaHubProps> = ({
             </p>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5 p-1 bg-gray-900 rounded-full border border-gray-800 self-start sm:self-auto text-xs">
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all ${
-                activeTab === 'all' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
-              }`}
+          {/* Filter Pills + Official YouTube Link */}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-1.5 p-1 bg-gray-900 rounded-full border border-gray-800 text-xs">
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`px-3 py-1 rounded-full font-semibold transition-all ${
+                  activeTab === 'all' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                All Media
+              </button>
+              <button
+                onClick={() => setActiveTab('shows')}
+                className={`px-3 py-1 rounded-full font-semibold transition-all ${
+                  activeTab === 'shows' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Documentaries
+              </button>
+              <button
+                onClick={() => setActiveTab('shorts')}
+                className={`px-3 py-1 rounded-full font-semibold transition-all flex items-center gap-1 ${
+                  activeTab === 'shorts' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                <span>🔥</span>
+                <span>Reels &amp; Shorts</span>
+              </button>
+            </div>
+            <a
+              href={SOCIAL_LINKS.youtube}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors shadow-sm"
             >
-              All Media
-            </button>
-            <button
-              onClick={() => setActiveTab('shows')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all ${
-                activeTab === 'shows' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              Documentaries
-            </button>
-            <button
-              onClick={() => setActiveTab('shorts')}
-              className={`px-3 py-1 rounded-full font-semibold transition-all flex items-center gap-1 ${
-                activeTab === 'shorts' ? 'bg-red-600 text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              <span>🔥</span>
-              <span>Reels & Shorts</span>
-            </button>
+              <Play className="w-3 h-3 fill-current" />
+              <span>YouTube Channel</span>
+              <ExternalLink className="w-3 h-3 opacity-80" />
+            </a>
           </div>
         </div>
 

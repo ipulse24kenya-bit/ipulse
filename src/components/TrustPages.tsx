@@ -56,7 +56,7 @@ const AboutPage: React.FC = () => (
         items={[
           <><strong>Kenya edition:</strong> national news, politics and governance, county affairs, business and the economy, technology, entertainment and sports.</>,
           <><strong>Global edition:</strong> international affairs, markets, science and technology, with context on what each story means for Kenya and East Africa.</>,
-          <><strong>Watch &amp; Listen:</strong> daily audio briefings, podcasts, and video reports and Shorts published on our official YouTube channel.</>,
+          <><strong>Watch &amp; Listen:</strong> daily audio briefings, podcasts, and video reports and Shorts published on our <ExtLink href={SOCIAL_LINKS.youtube}>official YouTube channel</ExtLink>.</>,
         ]}
       />
     </Section>

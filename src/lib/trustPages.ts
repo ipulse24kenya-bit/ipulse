@@ -23,7 +23,7 @@ export const SOCIAL_LINKS = {
   instagram: 'https://www.instagram.com/_ipulse24.ke/',
   tiktok: 'https://www.tiktok.com/@ipulse24.ke?lang=en',
   x: 'https://x.com/ipulse24_ke',
-  youtube: 'https://www.youtube.com/@ipulse24',
+  youtube: 'https://www.youtube.com/@ipulse24_ke',
 } as const;
 
 /**

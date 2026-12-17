@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { AdSlotState } from '../types';
 import { ADSENSE_CLIENT_ID, ensureAdSenseScript, hasLiveCreative, pushAdSenseUnit } from '../lib/adsense';
-import { trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
+import { observeAdViewability, trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
 
 const DISMISS_KEY = 'ipulse24_promo_popup_dismissed';
 
@@ -66,22 +66,10 @@ export const PromoPopupAd: React.FC<PromoPopupAdProps> = ({ slot, offsetForAudio
   useEffect(() => {
     if (!visible || !isLive || !slot) return;
     const label = slot.sponsorName || slot.label;
-    const el = cardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.5 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    return observeAdViewability(cardRef.current, () => trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName), {
+      threshold: 0.5,
+      durationMs: 1000,
+    });
   }, [visible, isLive, slot]);
 
   if (!visible || !slot || !isLive) return null;

@@ -3,7 +3,7 @@ import { ExternalLink, TrendingUp, Volume2, VolumeX } from 'lucide-react';
 import { AdUnit, AdSlotConfig, AdSlotState } from '../types';
 import { ADSENSE_CLIENT_ID, ensureAdSenseScript, hasLiveCreative, pushAdSenseUnit } from '../lib/adsense';
 import { SHOW_TRAFFIC_ESTIMATES, isVideoUrl } from '../lib/advertising';
-import { trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
+import { observeAdViewability, trackAdClick, trackAdImpressionOnce } from '../lib/analytics';
 
 interface AdSlotProps {
   /** Styled placeholder copy, shown while awaiting AdSense approval / a direct booking. */
@@ -164,23 +164,10 @@ export const AdSlot: React.FC<AdSlotProps> = ({
     const el = containerRef.current;
     if (isHidden || !isLive || !slot || !el) return;
     const label = slot.sponsorName || slot.label;
-
-    if (typeof IntersectionObserver === 'undefined') {
-      trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.5 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    return observeAdViewability(el, () => trackAdImpressionOnce(slot.slotKey, label, slot.sponsorName), {
+      threshold: 0.5,
+      durationMs: 1000,
+    });
   }, [isHidden, isLive, slot]);
 
   // Query succeeded but slot is inactive (hidden / outside its schedule) → render nothing.

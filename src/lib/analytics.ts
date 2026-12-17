@@ -12,6 +12,7 @@ export type ReactionType = 'like' | 'insightful' | 'important';
 export interface GeoInfo {
   country: string;
   city: string | null;
+  isBot: boolean;
 }
 
 export interface LandingReferral {
@@ -20,11 +21,33 @@ export interface LandingReferral {
   utmSource: string | null;
 }
 
+const BOT_UA_RE =
+  /(bot|crawler|spider|headless|lighthouse|pagespeed|puppeteer|playwright|selenium|phantom|curl|wget|python-requests|go-http-client|axios|node-fetch|facebookexternalhit|facebot|twitterbot|whatsapp|telegrambot|slackbot|linkedinbot|discordbot|applebot|bingpreview|googlebot|bingbot|yandex|baiduspider|duckduckbot|ahrefs|semrush|mj12bot|dotbot|petalbot|bytespider|gptbot|oai-searchbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|amazonbot|ccbot|uptime|pingdom|statuscake|datadog|vercel)/i;
+
+const PROBE_PATH_RE =
+  /(\.php|\.env|\.git|\.xml|\.txt|\.json|\.asp|\.aspx|\.jsp|\/wp-admin|\/wp-login|\/wp-content|\/wp-includes|\/xmlrpc|\/cgi-bin|\/feed(\/|$)|\/api\/|\/\.well-known)/i;
+
+const KNOWN_STATIC_PATHS = new Set([
+  '/',
+  '/about',
+  '/contact',
+  '/privacy-policy',
+  '/watch',
+  '/listen',
+  '/advertise',
+]);
+
 let memorySessionHash = '';
 let memoryGeo: GeoInfo | null = null;
 let geoPromise: Promise<GeoInfo> | null = null;
 let memoryLandingRef: LandingReferral | null = null;
 const memoryImpressions = new Set<string>();
+const pendingAdImpressions = new Set<string>();
+const recentPageViews = new Map<string, { viewId: string; ts: number }>();
+const recentAdClicks = new Map<string, number>();
+const confirmedViewIds = new Set<string>();
+let humanEngaged = false;
+let engagementPromise: Promise<boolean> | null = null;
 let analyticsUnavailable = false;
 let deepColumnsUnavailable = false;
 
@@ -79,13 +102,141 @@ export function getSessionHash(): string {
 
 function isAdminPath(path?: string): boolean {
   if (typeof window === 'undefined') return true;
-  const p = path ?? window.location.pathname;
-  return p.startsWith('/admin');
+  const raw = path ?? window.location.pathname;
+  const pathname = raw.split(/[?#]/)[0].toLowerCase();
+  return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
 function currentPath(): string {
   if (typeof window === 'undefined') return '/';
   return `${window.location.pathname || '/'}${window.location.search || ''}`;
+}
+
+export function isValidPublicPath(rawPath?: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const input = (rawPath ?? window.location.pathname ?? '/').trim();
+  if (!input) return false;
+  const pathOnly = input.split(/[?#]/)[0];
+  if (!pathOnly.startsWith('/')) return false;
+  if (isAdminPath(pathOnly)) return false;
+  if (PROBE_PATH_RE.test(pathOnly)) return false;
+
+  const clean = pathOnly.length > 1 ? pathOnly.replace(/\/+$/, '') : pathOnly;
+  const lower = clean.toLowerCase();
+  if (KNOWN_STATIC_PATHS.has(lower)) return true;
+  if (/^\/story\/[^/]+$/i.test(clean)) return true;
+  if (/^\/(category|edition)\/[^/]+$/i.test(clean)) return true;
+  return false;
+}
+
+function hasAutomatedEnvironment(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined' || typeof document === 'undefined') {
+    return true;
+  }
+  const nav = navigator as Navigator & { webdriver?: boolean };
+  const win = window as Window & {
+    callPhantom?: unknown;
+    _phantom?: unknown;
+    __nightmare?: unknown;
+  };
+  if (nav.webdriver === true || Boolean(win.callPhantom) || Boolean(win._phantom) || Boolean(win.__nightmare)) {
+    return true;
+  }
+  const ua = (navigator.userAgent || '').trim();
+  if (!ua || BOT_UA_RE.test(ua)) return true;
+  if (memoryGeo?.isBot) return true;
+  return false;
+}
+
+function evaluateBotGuard(path?: string, opts?: { allowHidden?: boolean }): boolean {
+  if (hasAutomatedEnvironment()) return true;
+  if (!opts?.allowHidden && document.visibilityState !== 'visible') return true;
+  const targetPath = path ?? currentPath();
+  if (isAdminPath(targetPath)) return true;
+  if (!isValidPublicPath(targetPath)) return true;
+  return false;
+}
+
+/**
+ * Returns true if the current browser/request looks automated, hidden/prerendered,
+ * inside `/admin`, or targeting an invalid/probe route.
+ */
+export function isLikelyBotOrNonHuman(path?: string): boolean {
+  return evaluateBotGuard(path, { allowHidden: false });
+}
+
+/**
+ * Requires either a real interaction signal OR >= 1,500ms of continuous visible presence
+ * before logging initial analytics events so instant scrapers and hidden prefetches drop.
+ */
+export function waitForHumanEngagement(): Promise<boolean> {
+  if (humanEngaged) return Promise.resolve(!hasAutomatedEnvironment());
+  if (hasAutomatedEnvironment()) return Promise.resolve(false);
+  if (engagementPromise) return engagementPromise;
+
+  engagementPromise = new Promise<boolean>((resolve) => {
+    let settled = false;
+    let visibleTimer: number | null = null;
+    const interactionEvents = ['pointerdown', 'scroll', 'keydown', 'touchstart'] as const;
+
+    const cleanup = () => {
+      if (visibleTimer !== null) {
+        window.clearTimeout(visibleTimer);
+        visibleTimer = null;
+      }
+      for (const evt of interactionEvents) {
+        window.removeEventListener(evt, onInteraction);
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (ok && !hasAutomatedEnvironment()) {
+        humanEngaged = true;
+        resolve(true);
+      } else {
+        engagementPromise = null;
+        resolve(false);
+      }
+    };
+
+    const armTimerIfVisible = () => {
+      if (settled) return;
+      if (hasAutomatedEnvironment()) {
+        finish(false);
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        if (visibleTimer === null) {
+          visibleTimer = window.setTimeout(() => {
+            finish(document.visibilityState === 'visible');
+          }, 1500);
+        }
+      } else if (visibleTimer !== null) {
+        window.clearTimeout(visibleTimer);
+        visibleTimer = null;
+      }
+    };
+
+    const onInteraction = () => {
+      if (document.visibilityState === 'visible') finish(true);
+    };
+
+    const onVisibilityChange = () => {
+      armTimerIfVisible();
+    };
+
+    for (const evt of interactionEvents) {
+      window.addEventListener(evt, onInteraction, { passive: true });
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    armTimerIfVisible();
+  });
+
+  return engagementPromise;
 }
 
 export function isMissingAnalyticsTableError(err: unknown): boolean {
@@ -201,7 +352,7 @@ export function getGeoContext(): Promise<GeoInfo> {
     const cached = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(GEO_KEY) : null;
     if (cached) {
       const parsed = JSON.parse(cached) as GeoInfo;
-      if (parsed && typeof parsed.country === 'string') {
+      if (parsed && typeof parsed.country === 'string' && typeof parsed.isBot === 'boolean') {
         memoryGeo = parsed;
         return Promise.resolve(parsed);
       }
@@ -212,7 +363,7 @@ export function getGeoContext(): Promise<GeoInfo> {
 
   if (geoPromise) return geoPromise;
   if (typeof fetch === 'undefined') {
-    memoryGeo = { country: 'Unknown', city: null };
+    memoryGeo = { country: 'Unknown', city: null, isBot: true };
     return Promise.resolve(memoryGeo);
   }
 
@@ -222,6 +373,7 @@ export function getGeoContext(): Promise<GeoInfo> {
       const info: GeoInfo = {
         country: typeof json?.country === 'string' && json.country ? json.country : 'Unknown',
         city: typeof json?.city === 'string' && json.city ? json.city : null,
+        isBot: Boolean(json?.isBot),
       };
       memoryGeo = info;
       try {
@@ -234,7 +386,7 @@ export function getGeoContext(): Promise<GeoInfo> {
       return info;
     })
     .catch(() => {
-      const fallback: GeoInfo = { country: 'Unknown', city: null };
+      const fallback: GeoInfo = { country: 'Unknown', city: null, isBot: false };
       memoryGeo = fallback;
       return fallback;
     });
@@ -272,27 +424,41 @@ function markSeenImpression(key: string): void {
 }
 
 /**
- * Records a public page view or story open and returns the client-generated `viewId`
- * for subsequent duration tracking. Skips `/admin` routes and fails silently.
+ * Records a public page view or story open after human engagement & bot verification,
+ * and returns the client-generated `viewId` for subsequent duration tracking.
+ * Skips `/admin`, probe/404 paths, hidden prerenders, and bots, and deduplicates
+ * rapid double-mounts within the same page load.
  */
 export function trackPageView(params: {
   path?: string;
   articleId?: string | null;
   articleTitle?: string | null;
 }): string | null {
-  if (analyticsUnavailable || isAdminPath(params.path)) return null;
+  const path = (params.path || currentPath()).slice(0, 500);
+  if (analyticsUnavailable || isLikelyBotOrNonHuman(path)) return null;
+
+  const articleId = params.articleId && UUID_RE.test(params.articleId) ? params.articleId : null;
+  const dedupeKey = `${path}::${articleId ?? ''}`;
+  const now = Date.now();
+  const recent = recentPageViews.get(dedupeKey);
+  if (recent && now - recent.ts < 5000) {
+    return recent.viewId;
+  }
+
   const viewId = randomUuid();
+  recentPageViews.set(dedupeKey, { viewId, ts: now });
 
   try {
-    const path = (params.path || currentPath()).slice(0, 500);
-    const articleId = params.articleId && UUID_RE.test(params.articleId) ? params.articleId : null;
     const articleTitle = params.articleTitle?.trim() ? params.articleTitle.trim().slice(0, 300) : null;
     const sessionHash = getSessionHash();
     const referral = getLandingReferral();
     const deviceType = detectDeviceType();
 
-    void getGeoContext().then(async (geo) => {
-      if (analyticsUnavailable) return;
+    void Promise.all([waitForHumanEngagement(), getGeoContext()]).then(async ([engaged, geo]) => {
+      if (!engaged || geo.isBot || analyticsUnavailable || evaluateBotGuard(path, { allowHidden: false })) {
+        return;
+      }
+
       const baseRow = {
         id: viewId,
         path,
@@ -315,14 +481,18 @@ export function trackPageView(params: {
 
       try {
         const { error } = await getSupabase().from('page_views').insert(payload);
-        if (!error) return;
+        if (!error) {
+          confirmedViewIds.add(viewId);
+          return;
+        }
         if (isMissingAnalyticsTableError(error)) {
           analyticsUnavailable = true;
           return;
         }
         if (!deepColumnsUnavailable && isMissingDeepColumnError(error)) {
           deepColumnsUnavailable = true;
-          await getSupabase().from('page_views').insert(baseRow);
+          const { error: baseErr } = await getSupabase().from('page_views').insert(baseRow);
+          if (!baseErr) confirmedViewIds.add(viewId);
         }
       } catch {
         /* non-blocking */
@@ -335,13 +505,21 @@ export function trackPageView(params: {
   }
 }
 
-/** Updates reading duration (in seconds, capped at 3600s) for a previously tracked `viewId`. */
+/** Updates reading duration (in seconds, capped at 3600s) for a previously confirmed human `viewId`. */
 export function recordPageDuration(
   viewId: string | null | undefined,
   seconds: number,
   useKeepalive = false
 ): void {
-  if (!viewId || analyticsUnavailable || deepColumnsUnavailable || isAdminPath()) return;
+  if (
+    !viewId ||
+    !confirmedViewIds.has(viewId) ||
+    analyticsUnavailable ||
+    deepColumnsUnavailable ||
+    evaluateBotGuard(undefined, { allowHidden: true })
+  ) {
+    return;
+  }
   const capped = Math.min(3600, Math.max(0, Math.round(seconds)));
   if (capped <= 0) return;
 
@@ -392,14 +570,17 @@ async function insertAdEvent(
   adLabel?: string | null,
   advertiserName?: string | null
 ): Promise<void> {
+  const geo = await getGeoContext();
+  if (geo.isBot || analyticsUnavailable || evaluateBotGuard(undefined, { allowHidden: eventType === 'click' })) {
+    return;
+  }
+
   const label = adLabel?.trim() || null;
   const advertiser = advertiserName?.trim() || label;
   const path = currentPath().slice(0, 500);
   const sessionHash = getSessionHash();
   const referral = getLandingReferral();
   const deviceType = detectDeviceType();
-  const geo = await getGeoContext();
-  if (analyticsUnavailable) return;
 
   const baseRow = {
     slot_key: slotKey,
@@ -436,33 +617,120 @@ async function insertAdEvent(
   }
 }
 
-/** Records at most one impression per session per visible `(slotKey, adLabel)`. */
+/**
+ * Standard MRC ad viewability helper: invokes `onViewable` once the element has been
+ * >= 50% in the viewport while the page is actively visible for at least `durationMs` (1,000ms)
+ * and passes the human guard.
+ */
+export function observeAdViewability(
+  el: Element | null,
+  onViewable: () => void,
+  opts?: { threshold?: number; durationMs?: number }
+): () => void {
+  if (!el || typeof window === 'undefined' || typeof document === 'undefined' || isLikelyBotOrNonHuman()) {
+    return () => {};
+  }
+
+  const threshold = opts?.threshold ?? 0.5;
+  const durationMs = opts?.durationMs ?? 1000;
+  let fired = false;
+  let inView = typeof IntersectionObserver === 'undefined';
+  let timer: number | null = null;
+  let observer: IntersectionObserver | null = null;
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const sync = () => {
+    if (fired) return;
+    if (inView && document.visibilityState === 'visible' && !isLikelyBotOrNonHuman()) {
+      if (timer === null) {
+        timer = window.setTimeout(() => {
+          timer = null;
+          if (fired || !inView || isLikelyBotOrNonHuman()) return;
+          fired = true;
+          observer?.disconnect();
+          document.removeEventListener('visibilitychange', sync);
+          onViewable();
+        }, durationMs);
+      }
+    } else {
+      clearTimer();
+    }
+  };
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    observer = new IntersectionObserver(
+      (entries) => {
+        inView = entries.some((e) => e.isIntersecting && e.intersectionRatio >= threshold);
+        sync();
+      },
+      { threshold }
+    );
+    observer.observe(el);
+  } else {
+    sync();
+  }
+
+  document.addEventListener('visibilitychange', sync);
+
+  return () => {
+    fired = true;
+    clearTimer();
+    observer?.disconnect();
+    document.removeEventListener('visibilitychange', sync);
+  };
+}
+
+/** Records at most one impression per session per visible, human-verified `(slotKey, adLabel)`. */
 export function trackAdImpressionOnce(
   slotKey: string,
   adLabel?: string | null,
   advertiserName?: string | null
 ): void {
-  if (analyticsUnavailable || isAdminPath() || !slotKey) return;
+  if (analyticsUnavailable || isLikelyBotOrNonHuman() || !slotKey) return;
   const label = adLabel?.trim() || null;
   const dedupeKey = `${slotKey}::${label ?? ''}`;
   const seen = readSeenImpressions();
-  if (seen.has(dedupeKey)) return;
-  markSeenImpression(dedupeKey);
+  if (seen.has(dedupeKey) || pendingAdImpressions.has(dedupeKey)) return;
+  pendingAdImpressions.add(dedupeKey);
 
-  try {
-    void insertAdEvent('impression', slotKey, label, advertiserName);
-  } catch {
-    /* non-blocking */
-  }
+  void Promise.all([waitForHumanEngagement(), getGeoContext()])
+    .then(([engaged, geo]) => {
+      if (!engaged || geo.isBot || analyticsUnavailable || isLikelyBotOrNonHuman()) {
+        pendingAdImpressions.delete(dedupeKey);
+        return;
+      }
+      if (readSeenImpressions().has(dedupeKey)) {
+        pendingAdImpressions.delete(dedupeKey);
+        return;
+      }
+      markSeenImpression(dedupeKey);
+      pendingAdImpressions.delete(dedupeKey);
+      return insertAdEvent('impression', slotKey, label, advertiserName);
+    })
+    .catch(() => {
+      pendingAdImpressions.delete(dedupeKey);
+    });
 }
 
-/** Records an ad click on any direct placement. */
+/** Records a human ad click on any direct placement (deduplicates rapid double clicks). */
 export function trackAdClick(
   slotKey: string,
   adLabel?: string | null,
   advertiserName?: string | null
 ): void {
-  if (analyticsUnavailable || isAdminPath() || !slotKey) return;
+  if (analyticsUnavailable || isLikelyBotOrNonHuman() || !slotKey) return;
+  const key = `${slotKey}::${adLabel?.trim() ?? ''}`;
+  const now = Date.now();
+  const last = recentAdClicks.get(key) ?? 0;
+  if (now - last < 1000) return;
+  recentAdClicks.set(key, now);
+
   try {
     void insertAdEvent('click', slotKey, adLabel, advertiserName);
   } catch {
